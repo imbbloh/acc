@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Accounts">
+<title>Accounts</title>
+<style>
+  *{-webkit-tap-highlight-color:transparent;box-sizing:border-box;}
+  body{font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;padding:14px;color:#111;background:#fff;max-width:560px;margin:0 auto;}
+  h1{font-size:16px;margin:0;}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .gear{font-size:13px;color:#2563eb;background:none;border:none;cursor:pointer;}
+  select{width:100%;font-size:16px;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:12px;background:#fff;}
+  .acct{background:#f6f8fa;border:1px solid #e1e4e8;border-radius:12px;padding:12px;margin-bottom:12px;}
+  .lbl{font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;}
+  .val{font:15px/1.35 ui-monospace,Menlo,monospace;word-break:break-all;margin-bottom:10px;-webkit-user-select:all;user-select:all;}
+  #note{width:100%;font-size:16px;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:12px;}
+  .big{display:block;width:100%;background:#2ea44f;color:#fff;border:none;border-radius:12px;padding:18px;font-size:18px;font-weight:700;margin-bottom:10px;}
+  .big:disabled{background:#b5b5b5;}
+  .row{display:flex;gap:8px;margin-bottom:10px;}
+  .mini{flex:1;background:#eff3f6;border:1px solid #d1d5da;border-radius:10px;padding:13px;font-size:15px;}
+  .wide{width:100%;}
+  .meta{font-size:13px;color:#444;text-align:center;margin-bottom:10px;}
+  .none{color:#a33;font-weight:600;}
+  .toast{position:fixed;left:14px;right:14px;bottom:16px;max-width:532px;margin:0 auto;background:#111;color:#fff;padding:12px;border-radius:10px;font-size:14px;text-align:center;opacity:0;transition:opacity .2s;}
+</style>
+</head>
+<body>
+  <div class="top"><h1>Next available account</h1><button class="gear" onclick="settings()">Settings</button></div>
+  <select id="tab" onchange="load()"></select>
+  <div class="meta" id="meta">Loading…</div>
+  <div class="acct">
+    <div class="lbl">Email</div><div class="val" id="email">—</div>
+    <div class="lbl">Password</div><div class="val" id="pw">—</div>
+  </div>
+  <input id="note" placeholder="note / buyer (optional)">
+  <button class="big" id="copyBtn" onclick="copyAndNext()">Copy &amp; Mark Used</button>
+  <div class="row">
+    <button class="mini" onclick="copyField('email')">Copy email</button>
+    <button class="mini" onclick="copyField('pw')">Copy password</button>
+  </div>
+  <button class="mini wide" onclick="load()">Refresh</button>
+  <div class="toast" id="toast"></div>
+
+<script>
+  // Your Apps Script /exec URL (not secret). Change in Settings if it ever moves.
+  var DEFAULT_API = 'https://script.google.com/macros/s/AKfycbyraUQnDFbAIxE9LC50yG5c3MUjQEaqM3OkI5KaL75D6JHHVpBjg1mnvyfhT1e0IsvUFQ/exec';
+  var API = localStorage.getItem('acctApi') || DEFAULT_API;
+  var KEY = localStorage.getItem('acctKey') || '';
+  var cur = null;
+
+  function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(function(){t.style.opacity='0';},1600);}
+
+  function jsonp(params, cb){
+    var name='__cb'+Date.now()+Math.floor(Math.random()*1000);
+    var s=document.createElement('script');
+    var timer=setTimeout(function(){cleanup();cb({error:'timeout'});},20000);
+    function cleanup(){clearTimeout(timer);try{delete window[name];}catch(e){window[name]=undefined;}if(s.parentNode)s.parentNode.removeChild(s);}
+    window[name]=function(data){cleanup();cb(data);};
+    s.onerror=function(){cleanup();cb({error:'network'});};
+    var q='callback='+name+'&key='+encodeURIComponent(KEY);
+    for(var k in params){q+='&'+encodeURIComponent(k)+'='+encodeURIComponent(params[k]);}
+    s.src=API+'?'+q;
+    document.body.appendChild(s);
+  }
+
+  function copyText(text){
+    try{var el=document.createElement('textarea');el.value=text;el.contentEditable=true;el.readOnly=false;el.style.position='fixed';el.style.opacity='0';document.body.appendChild(el);var r=document.createRange();r.selectNodeContents(el);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);el.setSelectionRange(0,text.length);var ok=document.execCommand('copy');document.body.removeChild(el);if(ok)return true;}catch(e){}
+    try{if(navigator.clipboard){navigator.clipboard.writeText(text);return true;}}catch(e){}
+    return false;
+  }
+
+  function setVals(e,p){document.getElementById('email').textContent=e;document.getElementById('pw').textContent=p;}
+  function render(r){cur=r;var meta=document.getElementById('meta');var btn=document.getElementById('copyBtn');
+    if(!r||r.error){meta.innerHTML='<span class="none">'+((r&&r.error)||'Error')+'</span>';setVals('—','—');btn.disabled=true;
+      if(r&&r.error==='unauthorized'){askKey();}return;}
+    if(r.row<0){meta.innerHTML='<span class="none">No unused accounts left in '+r.tab+'</span>';setVals('—','—');btn.disabled=true;return;}
+    btn.disabled=false;meta.textContent=r.remaining+' of '+r.total+' left · row '+r.row;setVals(r.email,r.password);}
+
+  function curTab(){return document.getElementById('tab').value;}
+  function fillTabs(tabs){var s=document.getElementById('tab');s.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=t;s.appendChild(o);});}
+
+  function boot(){document.getElementById('meta').textContent='Loading…';
+    jsonp({action:'init'},function(res){
+      if(res&&res.error){render(res);return;}
+      fillTabs(res.tabs);
+      if(!res.tabs||!res.tabs.length){document.getElementById('meta').innerHTML='<span class="none">No account tabs found.</span>';return;}
+      if(res.account)render(res.account);else load();
+    });
+  }
+  function load(){document.getElementById('meta').textContent='Loading…';jsonp({action:'next',tab:curTab()},render);}
+  function copyField(which){if(!cur||cur.row<0)return;copyText(which==='email'?cur.email:cur.password);toast('Copied '+(which==='email'?'email':'password'));}
+  function copyAndNext(){if(!cur||cur.row<0)return;var note=document.getElementById('note').value;copyText(cur.email+String.fromCharCode(10)+cur.password);toast('Copied & marked used');document.getElementById('note').value='';jsonp({action:'markused',tab:curTab(),row:cur.row,note:note},render);}
+
+  function askKey(){var k=prompt('Enter access key:',KEY||'');if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);boot();}}
+  function settings(){
+    var a=prompt('Apps Script /exec URL:',API);if(a!=null){API=a.trim();localStorage.setItem('acctApi',API);}
+    var k=prompt('Access key:',KEY);if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);}
+    boot();
+  }
+
+  if(!KEY){askKey();}else{boot();}
+</script>
+</body>
+</html>
