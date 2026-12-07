@@ -4,66 +4,99 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Accounts">
+<meta name="theme-color" content="#0a0a0b">
 <title>Accounts</title>
 <style>
+  :root{
+    --bg:#0a0a0b; --card:#141418; --card2:#1c1c22; --border:#2b2b33;
+    --text:#f4f4f6; --muted:#8b8b95; --gold:#f5c518; --gold2:#f7cf3a;
+    --red:#ff5a5f; --redbg:#2a1416;
+  }
   *{-webkit-tap-highlight-color:transparent;box-sizing:border-box;}
-  body{font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;padding:14px;color:#111;background:#fff;max-width:560px;margin:0 auto;}
-  h1{font-size:16px;margin:0;}
-  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
-  .gear{font-size:13px;color:#2563eb;background:none;border:none;cursor:pointer;}
-  select{width:100%;font-size:16px;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:12px;background:#fff;}
-  .acct{background:#f6f8fa;border:1px solid #e1e4e8;border-radius:12px;padding:12px;margin-bottom:12px;}
-  .lbl{font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;}
-  .val{font:15px/1.35 ui-monospace,Menlo,monospace;word-break:break-all;margin-bottom:10px;-webkit-user-select:all;user-select:all;}
-  #note{width:100%;font-size:16px;padding:11px;border:1px solid #ccc;border-radius:10px;margin-bottom:12px;}
-  .big{display:block;width:100%;background:#2ea44f;color:#fff;border:none;border-radius:12px;padding:18px;font-size:18px;font-weight:700;margin-bottom:10px;}
-  .big:disabled{background:#b5b5b5;}
-  .row{display:flex;gap:8px;margin-bottom:10px;}
-  .mini{flex:1;background:#eff3f6;border:1px solid #d1d5da;border-radius:10px;padding:13px;font-size:15px;}
+  html,body{background:var(--bg);}
+  body{font-family:-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;color:var(--text);
+       margin:0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;min-height:100vh;}
+  .brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+  .brand .name{display:flex;align-items:baseline;gap:9px;}
+  .brand b{font-size:21px;font-weight:800;letter-spacing:.3px;}
+  .brand .sub{font:12px/1 ui-monospace,Menlo,monospace;color:var(--gold);}
+  .gear{font-size:13px;color:var(--gold);background:none;border:none;cursor:pointer;font-weight:600;}
+  select{appearance:none;-webkit-appearance:none;width:100%;font-size:16px;font-weight:600;padding:14px 40px 14px 14px;
+         border:1px solid var(--border);border-radius:14px;background:var(--card)
+         url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f5c518' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>")
+         no-repeat right 14px center;color:var(--text);margin-bottom:14px;}
+  .count{text-align:center;font-size:13px;color:var(--muted);margin-bottom:6px;}
+  .count b{color:var(--text);font-weight:700;}
+  .count .low{color:var(--red);font-weight:700;}
+  .bar{height:6px;background:var(--card2);border:1px solid var(--border);border-radius:999px;overflow:hidden;max-width:220px;margin:0 auto 16px;}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold2),var(--gold));border-radius:999px;transition:width .3s;}
+  .bar.low i{background:var(--red);}
+  .acct{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:14px;}
+  .lbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;}
+  .lbl .tap{color:var(--gold);text-transform:none;letter-spacing:0;font-size:11px;opacity:.85;}
+  .val{font:16px/1.4 ui-monospace,Menlo,monospace;background:var(--card2);border:1px solid var(--border);border-radius:12px;
+       padding:13px;margin-bottom:12px;word-break:break-all;cursor:pointer;-webkit-user-select:all;user-select:all;transition:border-color .15s,background .15s;}
+  .val:last-child{margin-bottom:0;}
+  .val.flash{border-color:var(--gold);background:#23221a;}
+  #note{width:100%;font-size:16px;padding:14px;border:1px solid var(--border);border-radius:14px;margin-bottom:14px;background:var(--card);color:var(--text);}
+  #note::placeholder{color:var(--muted);}
+  .big{display:block;width:100%;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#161300;border:none;border-radius:16px;
+       padding:19px;font-size:18px;font-weight:800;letter-spacing:.2px;margin-bottom:12px;box-shadow:0 8px 24px rgba(245,197,24,.22);cursor:pointer;}
+  .big:disabled{background:#3a3a40;color:#8b8b95;box-shadow:none;}
+  .big:active:not(:disabled){transform:translateY(1px);}
+  .row{display:flex;gap:10px;margin-bottom:10px;}
+  .mini{flex:1;background:var(--card2);border:1px solid var(--border);color:var(--gold);border-radius:14px;padding:15px;font-size:15px;font-weight:600;cursor:pointer;}
+  .mini:active{border-color:var(--gold);}
   .wide{width:100%;}
-  .meta{font-size:13px;color:#444;text-align:center;margin-bottom:10px;}
-  .none{color:#a33;font-weight:600;}
-  .toast{position:fixed;left:14px;right:14px;bottom:16px;max-width:532px;margin:0 auto;background:#111;color:#fff;padding:12px;border-radius:10px;font-size:14px;text-align:center;opacity:0;transition:opacity .2s;}
+  .refresh{background:transparent;color:var(--muted);border:1px solid var(--border);}
+.undo{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;
+       display:none;align-items:center;justify-content:space-between;gap:12px;background:#101014;border:1px solid var(--border);
+       border-radius:14px;padding:11px 12px 11px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:20;}
+  .undo.show{display:flex;}
+  .undo span{font-size:14px;color:var(--text);}
+  .undo button{background:var(--gold);color:#161300;border:none;border-radius:10px;padding:9px 18px;font-weight:700;font-size:14px;cursor:pointer;}
+  .toast{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;
+         background:#101014;color:var(--text);border:1px solid var(--gold);padding:13px;border-radius:14px;font-size:14px;font-weight:600;
+         text-align:center;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:none;}
+  .toast.show{opacity:1;transform:translateY(0);}
 </style>
 </head>
 <body>
-  <div class="top"><h1>Next available account</h1><button class="gear" onclick="settings()">Settings</button></div>
+  <div class="brand">
+    <div class="name"><b>imbbloh</b><span class="sub">accounts</span></div>
+    <button class="gear" onclick="settings()">Settings</button>
+  </div>
   <select id="tab" onchange="load()"></select>
-  <div class="meta" id="meta">Loading…</div>
+  <div class="count" id="meta">—</div>
+  <div class="bar" id="barwrap"><i id="bar" style="width:0"></i></div>
   <div class="acct">
-    <div class="lbl">Email</div><div class="val" id="email">—</div>
-    <div class="lbl">Password</div><div class="val" id="pw">—</div>
+    <div class="lbl">Email <span class="tap">tap to copy</span></div>
+    <div class="val" id="email" onclick="copyField('email')">—</div>
+    <div class="lbl" style="margin-top:4px;">Password <span class="tap">tap to copy</span></div>
+    <div class="val" id="pw" onclick="copyField('pw')">—</div>
   </div>
   <input id="note" placeholder="note / buyer (optional)">
   <button class="big" id="copyBtn" onclick="copyAndNext()">Copy &amp; Mark Used</button>
-  <div class="row">
-    <button class="mini" onclick="copyField('email')">Copy email</button>
-    <button class="mini" onclick="copyField('pw')">Copy password</button>
-  </div>
-  <button class="mini wide" onclick="load()">Refresh</button>
+  <button class="mini wide refresh" onclick="load()">Refresh</button>
+  <div class="undo" id="undobar"><span>Account marked used</span><button onclick="undoMark()">Undo</button></div>
   <div class="toast" id="toast"></div>
 
 <script>
-  // Your Apps Script /exec URL (not secret). Change in Settings if it ever moves.
   var DEFAULT_API = 'https://script.google.com/macros/s/AKfycbyraUQnDFbAIxE9LC50yG5c3MUjQEaqM3OkI5KaL75D6JHHVpBjg1mnvyfhT1e0IsvUFQ/exec';
-  // Allow the key (and API) to come from the URL hash so a Home-Screen bookmark
-  // like  .../#key=XXXX  never needs to prompt, even if iOS clears local storage.
-  function fromUrl(name){
-    var src=(location.hash||'')+'&'+(location.search||'');
-    var m=src.match(new RegExp('[#?&]'+name+'=([^&]+)'));
-    return m?decodeURIComponent(m[1]):'';
-  }
+  function fromUrl(name){var src=(location.hash||'')+'&'+(location.search||'');var m=src.match(new RegExp('[#?&]'+name+'=([^&]+)'));return m?decodeURIComponent(m[1]):'';}
   var urlKey=fromUrl('key'), urlApi=fromUrl('api');
   var API = urlApi || localStorage.getItem('acctApi') || DEFAULT_API;
   var KEY = urlKey || localStorage.getItem('acctKey') || '';
   if(urlKey) localStorage.setItem('acctKey', urlKey);
   if(urlApi) localStorage.setItem('acctApi', urlApi);
-  var cur = null;
+  var cur = null, statsMap = {}, lastMarked = null, undoTimer = null;
   function cacheGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
   function cacheSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 
-  function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(function(){t.style.opacity='0';},1600);}
+  function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show');},1500);}
+  function flash(id){var el=document.getElementById(id);el.classList.add('flash');setTimeout(function(){el.classList.remove('flash');},250);}
 
   function jsonp(params, cb){
     var name='__cb'+Date.now()+Math.floor(Math.random()*1000);
@@ -85,41 +118,49 @@
   }
 
   function setVals(e,p){document.getElementById('email').textContent=e;document.getElementById('pw').textContent=p;}
-  function render(r){cur=r;var meta=document.getElementById('meta');var btn=document.getElementById('copyBtn');
-    if(!r||r.error){meta.innerHTML='<span class="none">'+((r&&r.error)||'Error')+'</span>';setVals('—','—');btn.disabled=true;
+  function render(r){cur=r;var meta=document.getElementById('meta');var btn=document.getElementById('copyBtn');var bar=document.getElementById('bar');var barwrap=document.getElementById('barwrap');
+    if(!r||r.error){meta.innerHTML='<span class="low">'+((r&&r.error)||'Error')+'</span>';setVals('—','—');btn.disabled=true;bar.style.width='0';
       if(r&&r.error==='unauthorized'){askKey();}return;}
-    if(r.tab){cacheSet('acct_'+r.tab,r);localStorage.setItem('lastTab',r.tab);}
-    if(r.row<0){meta.innerHTML='<span class="none">No unused accounts left in '+r.tab+'</span>';setVals('—','—');btn.disabled=true;return;}
-    btn.disabled=false;meta.textContent=r.remaining+' of '+r.total+' left · row '+r.row;setVals(r.email,r.password);}
+    if(r.tab){cacheSet('acct_'+r.tab,r);localStorage.setItem('lastTab',r.tab);if(typeof r.remaining==='number'){statsMap[r.tab]={name:r.tab,remaining:r.remaining,total:r.total};updateTabLabel(r.tab);}}
+    if(r.row<0){meta.innerHTML='<span class="low">No unused accounts left in '+r.tab+'</span>';setVals('—','—');btn.disabled=true;bar.style.width='0';return;}
+    btn.disabled=false;
+    var low=r.remaining<=5;
+    meta.innerHTML='<b class="'+(low?'low':'')+'">'+r.remaining+'</b> of '+r.total+' left'+(low?' · low stock':'')+' · row '+r.row;
+    var pct=r.total?Math.max(3,Math.round(r.remaining/r.total*100)):0;
+    bar.style.width=pct+'%';barwrap.className='bar'+(low?' low':'');
+    setVals(r.email,r.password);}
 
   function curTab(){return document.getElementById('tab').value;}
-  function fillTabs(tabs){var s=document.getElementById('tab');s.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=t;s.appendChild(o);});}
+  function setStats(stats){statsMap={};(stats||[]).forEach(function(x){statsMap[x.name]=x;});}
+  function labelFor(t){var x=statsMap[t];return x?(t+' ('+x.remaining+')'):t;}
+  function fillTabs(tabs){var sel=document.getElementById('tab');var keep=sel.value;sel.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=labelFor(t);sel.appendChild(o);});if(keep&&tabs.indexOf(keep)>=0)sel.value=keep;}
+  function updateTabLabel(t){var sel=document.getElementById('tab');for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===t){sel.options[i].textContent=labelFor(t);break;}}}
 
   function boot(){
-    // Instant paint from last-known cache, then refresh fresh in the background.
-    var cTabs=cacheGet('tabs')||[]; var lastTab=localStorage.getItem('lastTab')||'';
+    var cTabs=cacheGet('tabs')||[]; var cStats=cacheGet('stats'); if(cStats)setStats(cStats); var lastTab=localStorage.getItem('lastTab')||'';
     if(cTabs.length){fillTabs(cTabs);var sc=document.getElementById('tab');if(lastTab&&cTabs.indexOf(lastTab)>=0)sc.value=lastTab;var ca=cacheGet('acct_'+(sc.value||cTabs[0]));if(ca)render(ca);}
     document.getElementById('meta').textContent=cTabs.length?'Refreshing…':'Loading…';
     jsonp({action:'init'},function(res){
       if(res&&res.error){render(res);return;}
-      cacheSet('tabs',res.tabs);
-      fillTabs(res.tabs);
-      if(!res.tabs||!res.tabs.length){document.getElementById('meta').innerHTML='<span class="none">No account tabs found.</span>';return;}
+      cacheSet('tabs',res.tabs);if(res.stats){setStats(res.stats);cacheSet('stats',res.stats);}fillTabs(res.tabs);
+      if(!res.tabs||!res.tabs.length){document.getElementById('meta').innerHTML='<span class="low">No account tabs found.</span>';return;}
       var sel=document.getElementById('tab');var want=localStorage.getItem('lastTab')||'';
       if(want&&res.tabs.indexOf(want)>=0)sel.value=want;
       if(res.account&&res.account.tab===sel.value){render(res.account);}else{load();}
     });
   }
   function load(){document.getElementById('meta').textContent='Loading…';jsonp({action:'next',tab:curTab()},render);}
-  function copyField(which){if(!cur||cur.row<0)return;var ok=copyText(which==='email'?cur.email:cur.password);toast(ok?('Copied '+(which==='email'?'email':'password')):'Copy failed — long-press the value to copy');}
-  function copyAndNext(){if(!cur||cur.row<0)return;var note=document.getElementById('note').value;var ok=copyText(cur.email+String.fromCharCode(10)+cur.password);toast(ok?'Copied & marked used':'Marked used — long-press values to copy');document.getElementById('note').value='';jsonp({action:'markused',tab:curTab(),row:cur.row,note:note},render);}
+  function copyField(which){if(!cur||cur.row<0)return;var ok=copyText(which==='email'?cur.email:cur.password);flash(which==='email'?'email':'pw');toast(ok?('Copied '+(which==='email'?'email':'password')):'Copy failed — long-press the value');}
+  function copyAndNext(){if(!cur||cur.row<0)return;var note=document.getElementById('note').value;var ok=copyText(cur.email+String.fromCharCode(10)+cur.password);toast(ok?'Copied & marked used':'Marked used — long-press to copy');document.getElementById('note').value='';lastMarked={tab:curTab(),row:cur.row};jsonp({action:'markused',tab:curTab(),row:cur.row,note:note},function(res){render(res);showUndo();});}
+  function showUndo(){var u=document.getElementById('undobar');u.classList.add('show');clearTimeout(undoTimer);undoTimer=setTimeout(hideUndo,8000);}
+  function hideUndo(){document.getElementById('undobar').classList.remove('show');}
+  function undoMark(){if(!lastMarked)return;var lm=lastMarked;lastMarked=null;hideUndo();jsonp({action:'unmark',tab:lm.tab,row:lm.row},function(res){render(res);toast('Reverted — row '+lm.row+' is available again');});}
 
   function askKey(){var k=prompt('Enter access key:',KEY||'');if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);boot();}}
-  function settings(){
-    var a=prompt('Apps Script /exec URL:',API);if(a!=null){API=a.trim();localStorage.setItem('acctApi',API);}
-    var k=prompt('Access key:',KEY);if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);}
-    boot();
-  }
+  function settings(){var a=prompt('Apps Script /exec URL:',API);if(a!=null){API=a.trim();localStorage.setItem('acctApi',API);}var k=prompt('Access key:',KEY);if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);}boot();}
+
+  // Refresh the current tab's stock when you return to the app.
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&KEY&&cur){load();}});
 
   if(!KEY){askKey();}else{boot();}
 </script>
