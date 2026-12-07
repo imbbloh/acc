@@ -47,8 +47,18 @@
 <script>
   // Your Apps Script /exec URL (not secret). Change in Settings if it ever moves.
   var DEFAULT_API = 'https://script.google.com/macros/s/AKfycbyraUQnDFbAIxE9LC50yG5c3MUjQEaqM3OkI5KaL75D6JHHVpBjg1mnvyfhT1e0IsvUFQ/exec';
-  var API = localStorage.getItem('acctApi') || DEFAULT_API;
-  var KEY = localStorage.getItem('acctKey') || '';
+  // Allow the key (and API) to come from the URL hash so a Home-Screen bookmark
+  // like  .../#key=XXXX  never needs to prompt, even if iOS clears local storage.
+  function fromUrl(name){
+    var src=(location.hash||'')+'&'+(location.search||'');
+    var m=src.match(new RegExp('[#?&]'+name+'=([^&]+)'));
+    return m?decodeURIComponent(m[1]):'';
+  }
+  var urlKey=fromUrl('key'), urlApi=fromUrl('api');
+  var API = urlApi || localStorage.getItem('acctApi') || DEFAULT_API;
+  var KEY = urlKey || localStorage.getItem('acctKey') || '';
+  if(urlKey) localStorage.setItem('acctKey', urlKey);
+  if(urlApi) localStorage.setItem('acctApi', urlApi);
   var cur = null;
 
   function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(function(){t.style.opacity='0';},1600);}
