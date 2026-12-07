@@ -60,6 +60,8 @@
   if(urlKey) localStorage.setItem('acctKey', urlKey);
   if(urlApi) localStorage.setItem('acctApi', urlApi);
   var cur = null;
+  function cacheGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+  function cacheSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 
   function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.opacity='1';clearTimeout(t._h);t._h=setTimeout(function(){t.style.opacity='0';},1600);}
 
@@ -86,18 +88,26 @@
   function render(r){cur=r;var meta=document.getElementById('meta');var btn=document.getElementById('copyBtn');
     if(!r||r.error){meta.innerHTML='<span class="none">'+((r&&r.error)||'Error')+'</span>';setVals('—','—');btn.disabled=true;
       if(r&&r.error==='unauthorized'){askKey();}return;}
+    if(r.tab){cacheSet('acct_'+r.tab,r);localStorage.setItem('lastTab',r.tab);}
     if(r.row<0){meta.innerHTML='<span class="none">No unused accounts left in '+r.tab+'</span>';setVals('—','—');btn.disabled=true;return;}
     btn.disabled=false;meta.textContent=r.remaining+' of '+r.total+' left · row '+r.row;setVals(r.email,r.password);}
 
   function curTab(){return document.getElementById('tab').value;}
   function fillTabs(tabs){var s=document.getElementById('tab');s.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=t;s.appendChild(o);});}
 
-  function boot(){document.getElementById('meta').textContent='Loading…';
+  function boot(){
+    // Instant paint from last-known cache, then refresh fresh in the background.
+    var cTabs=cacheGet('tabs')||[]; var lastTab=localStorage.getItem('lastTab')||'';
+    if(cTabs.length){fillTabs(cTabs);var sc=document.getElementById('tab');if(lastTab&&cTabs.indexOf(lastTab)>=0)sc.value=lastTab;var ca=cacheGet('acct_'+(sc.value||cTabs[0]));if(ca)render(ca);}
+    document.getElementById('meta').textContent=cTabs.length?'Refreshing…':'Loading…';
     jsonp({action:'init'},function(res){
       if(res&&res.error){render(res);return;}
+      cacheSet('tabs',res.tabs);
       fillTabs(res.tabs);
       if(!res.tabs||!res.tabs.length){document.getElementById('meta').innerHTML='<span class="none">No account tabs found.</span>';return;}
-      if(res.account)render(res.account);else load();
+      var sel=document.getElementById('tab');var want=localStorage.getItem('lastTab')||'';
+      if(want&&res.tabs.indexOf(want)>=0)sel.value=want;
+      if(res.account&&res.account.tab===sel.value){render(res.account);}else{load();}
     });
   }
   function load(){document.getElementById('meta').textContent='Loading…';jsonp({action:'next',tab:curTab()},render);}
