@@ -79,8 +79,8 @@
   }
 
   function copyText(text){
-    try{var el=document.createElement('textarea');el.value=text;el.contentEditable=true;el.readOnly=false;el.style.position='fixed';el.style.opacity='0';document.body.appendChild(el);var r=document.createRange();r.selectNodeContents(el);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);el.setSelectionRange(0,text.length);var ok=document.execCommand('copy');document.body.removeChild(el);if(ok)return true;}catch(e){}
-    try{if(navigator.clipboard){navigator.clipboard.writeText(text);return true;}}catch(e){}
+    try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text);return true;}}catch(e){}
+    try{var el=document.createElement('textarea');el.value=text;el.contentEditable=true;el.readOnly=false;el.style.position='fixed';el.style.top='0';el.style.left='0';el.style.opacity='0';document.body.appendChild(el);var r=document.createRange();r.selectNodeContents(el);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);el.setSelectionRange(0,text.length);var ok=document.execCommand('copy');document.body.removeChild(el);return ok;}catch(e){}
     return false;
   }
 
@@ -111,8 +111,8 @@
     });
   }
   function load(){document.getElementById('meta').textContent='Loading…';jsonp({action:'next',tab:curTab()},render);}
-  function copyField(which){if(!cur||cur.row<0)return;copyText(which==='email'?cur.email:cur.password);toast('Copied '+(which==='email'?'email':'password'));}
-  function copyAndNext(){if(!cur||cur.row<0)return;var note=document.getElementById('note').value;copyText(cur.email+String.fromCharCode(10)+cur.password);toast('Copied & marked used');document.getElementById('note').value='';jsonp({action:'markused',tab:curTab(),row:cur.row,note:note},render);}
+  function copyField(which){if(!cur||cur.row<0)return;var ok=copyText(which==='email'?cur.email:cur.password);toast(ok?('Copied '+(which==='email'?'email':'password')):'Copy failed — long-press the value to copy');}
+  function copyAndNext(){if(!cur||cur.row<0)return;var note=document.getElementById('note').value;var ok=copyText(cur.email+String.fromCharCode(10)+cur.password);toast(ok?'Copied & marked used':'Marked used — long-press values to copy');document.getElementById('note').value='';jsonp({action:'markused',tab:curTab(),row:cur.row,note:note},render);}
 
   function askKey(){var k=prompt('Enter access key:',KEY||'');if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);boot();}}
   function settings(){
