@@ -51,6 +51,14 @@
   .mini:active{border-color:var(--gold);}
   .wide{width:100%;}
   .refresh{background:transparent;color:var(--muted);border:1px solid var(--border);}
+  .ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);opacity:0;transition:height .12s,opacity .12s;}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+  .chips::-webkit-scrollbar{display:none;}
+  .chip{flex:0 0 auto;background:var(--card);border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:9px 14px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .12s,color .12s,border-color .12s;}
+  .chip .c{opacity:.7;margin-left:5px;font-variant-numeric:tabular-nums;}
+  .chip.active{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#161300;border-color:var(--gold);}
+  .chip.lowstock:not(.active){color:var(--red);border-color:#50262a;}
+  .big.ok{background:#3fd968 !important;color:#07210f;box-shadow:0 8px 24px rgba(63,217,104,.25);}
 .undo{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;
        display:none;align-items:center;justify-content:space-between;gap:12px;background:#101014;border:1px solid var(--border);
        border-radius:14px;padding:11px 12px 11px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:20;}
@@ -70,10 +78,12 @@
 </style>
 </head>
 <body>
+  <div class="ptr" id="ptr"></div>
   <div class="brand">
     <div class="name"><b>imbbloh</b><span class="sub">accounts</span></div>
     <button class="gear" onclick="settings()">Settings</button>
   </div>
+  <div class="chips" id="chips"></div>
   <select id="tab" onchange="load()"></select>
   <div class="count" id="meta">—</div>
   <div class="bar" id="barwrap"><i id="bar" style="width:0"></i></div>
@@ -85,7 +95,7 @@
     <div class="val" id="pw" onclick="copyField('pw')">—</div>
   </div>
   <input id="note" placeholder="note / buyer (optional)">
-  <button class="big" id="copyBtn" onclick="copyAndNext()">Copy &amp; Mark Used</button>
+  <button class="big" id="copyBtn" onclick="copyAndNext()">Use</button>
   <button class="mini wide refresh" onclick="load(true)">Refresh</button>
   <div class="undo" id="undobar"><span>Account marked used</span><button onclick="undoMark()">Undo</button></div>
   <div class="toast" id="toast"></div>
@@ -99,7 +109,7 @@
   if(urlKey) localStorage.setItem('acctKey', urlKey);
   if(urlApi) localStorage.setItem('acctApi', urlApi);
   var cur = null, statsMap = {}, lastMarked = null, undoTimer = null;
-  var loading = false, COPY_LABEL = 'Copy & Mark Used';
+  var loading = false, COPY_LABEL = 'Use';
   // While a sheet request is in flight, block Copy & Mark Used so a stale
   // (still-syncing) account can't be copied/marked. Re-enabled only when the
   // authoritative response renders.
@@ -141,7 +151,7 @@
   function render(r){cur=r;var meta=document.getElementById('meta');var btn=document.getElementById('copyBtn');var bar=document.getElementById('bar');var barwrap=document.getElementById('barwrap');
     if(!r||r.error){meta.innerHTML='<span class="low">'+((r&&r.error)||'Error')+'</span>';setVals('—','—');btn.disabled=true;bar.style.width='0';
       if(r&&r.error==='unauthorized'){askKey();}return;}
-    if(r.tab){cacheSet('acct_'+r.tab,r);localStorage.setItem('lastTab',r.tab);if(typeof r.remaining==='number'){statsMap[r.tab]={name:r.tab,remaining:r.remaining,total:r.total};updateTabLabel(r.tab);}}
+    if(r.tab){cacheSet('acct_'+r.tab,r);localStorage.setItem('lastTab',r.tab);if(typeof r.remaining==='number'){statsMap[r.tab]={name:r.tab,remaining:r.remaining,total:r.total};updateTabLabel(r.tab);}refreshChips();}
     if(r.row<0){meta.innerHTML='<span class="low">No unused accounts left in '+r.tab+'</span>';setVals('—','—');btn.disabled=true;bar.style.width='0';return;}
     btn.textContent=COPY_LABEL;btn.disabled=false;   // ready immediately; mark-time verify guards stale data
     if(!loading){liveAt=Date.now();}   // this render came from a live response
@@ -155,7 +165,12 @@
   function curTab(){return document.getElementById('tab').value;}
   function setStats(stats){statsMap={};(stats||[]).forEach(function(x){statsMap[x.name]=x;});}
   function labelFor(t){var x=statsMap[t];return x?(t+' ('+x.remaining+')'):t;}
-  function fillTabs(tabs){var sel=document.getElementById('tab');var keep=sel.value;sel.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=labelFor(t);sel.appendChild(o);});if(keep&&tabs.indexOf(keep)>=0)sel.value=keep;}
+  function fillTabs(tabs){var sel=document.getElementById('tab');var keep=sel.value;sel.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=labelFor(t);sel.appendChild(o);});if(keep&&tabs.indexOf(keep)>=0)sel.value=keep;buildChips(tabs);}
+  // Quick-switch region chips (mirror the dropdown, one-tap).
+  function chipShort(t){return t.replace(/\s*-\s*/,' · ');}
+  function buildChips(tabs){var w=document.getElementById('chips');if(!w)return;w.innerHTML='';(tabs||[]).forEach(function(t){var b=document.createElement('button');b.className='chip';b.setAttribute('data-tab',t);b.onclick=function(){selectTab(t);};w.appendChild(b);});refreshChips();}
+  function refreshChips(){var w=document.getElementById('chips');if(!w)return;var active=curTab();[].forEach.call(w.children,function(b){var t=b.getAttribute('data-tab');var x=statsMap[t];var rem=x?x.remaining:null;b.innerHTML=chipShort(t)+(rem!=null?'<span class="c">'+rem+'</span>':'');b.className='chip'+(t===active?' active':'')+((rem!=null&&rem<=3)?' lowstock':'');if(t===active&&b.scrollIntoView)b.scrollIntoView({inline:'center',block:'nearest'});});}
+  function selectTab(t){if(t===curTab())return;document.getElementById('tab').value=t;refreshChips();load();}
   function updateTabLabel(t){var sel=document.getElementById('tab');for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===t){sel.options[i].textContent=labelFor(t);break;}}}
 
   function boot(){
@@ -174,7 +189,10 @@
   }
   function load(fresh){setLoading(true);document.getElementById('meta').textContent='Loading…';jsonp({action:'next',tab:curTab(),fresh:fresh?1:0},function(res){setLoading(false);render(res);});}
   function copyField(which){if(!cur||cur.row<0)return;var ok=copyText(which==='email'?cur.email:cur.password);flash(which==='email'?'email':'pw');toast(ok?('Copied '+(which==='email'?'email':'password')):'Copy failed — long-press the value');}
-  function copyAndNext(){if(!cur||cur.row<0)return;var note=document.getElementById('note').value;var email=cur.email,password=cur.password,tab=curTab(),row=cur.row;var ok=copyText(email+String.fromCharCode(10)+password);setBtnBusy(true);setLoading(true);jsonp({action:'markused',tab:tab,row:row,note:note,email:email},function(res){setLoading(false);if(res&&res.stale){lastMarked=null;hideUndo();render(res);flash('email');flash('pw');toast('⚠ That one was already used — showing the next account. Copy again.',4000);return;}toast(ok?'Copied & marked used':'Marked used — long-press to copy');document.getElementById('note').value='';lastMarked={tab:tab,row:row};render(res);showUndo();});}
+  function btnFlash(){var b=document.getElementById('copyBtn');if(!b)return;b.classList.add('ok');b.textContent='Copied ✓';clearTimeout(b._f);b._f=setTimeout(function(){b.classList.remove('ok');b.textContent=COPY_LABEL;b.disabled=!(cur&&cur.row>=0);},1200);}
+  function copyAndNext(){if(!cur||cur.row<0)return;
+    if(cur.remaining<=1&&!confirm('This is the LAST account in '+curTab()+'. Mark it used?'))return;
+    var note=document.getElementById('note').value;var email=cur.email,password=cur.password,tab=curTab(),row=cur.row;var ok=copyText(email+String.fromCharCode(10)+password);setBtnBusy(true);setLoading(true);jsonp({action:'markused',tab:tab,row:row,note:note,email:email},function(res){setLoading(false);if(res&&res.stale){lastMarked=null;hideUndo();render(res);flash('email');flash('pw');toast('⚠ That one was already used — showing the next account. Copy again.',4000);return;}toast(ok?'Copied & marked used':'Marked used — long-press to copy');document.getElementById('note').value='';lastMarked={tab:tab,row:row};render(res);showUndo();btnFlash();});}
   function showUndo(){var u=document.getElementById('undobar');u.classList.add('show');clearTimeout(undoTimer);undoTimer=setTimeout(hideUndo,8000);}
   function hideUndo(){document.getElementById('undobar').classList.remove('show');}
   function undoMark(){if(!lastMarked)return;var lm=lastMarked;lastMarked=null;hideUndo();setBtnBusy(true);setLoading(true);jsonp({action:'unmark',tab:lm.tab,row:lm.row},function(res){setLoading(false);render(res);toast('Reverted — row '+lm.row+' is available again');});}
@@ -184,6 +202,13 @@
 
   // Refresh the current tab's stock when you return to the app.
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&KEY&&cur){load();}});
+
+  // Pull-to-refresh: drag down from the top to force a fresh load.
+  (function(){var y0=0,active=false,el=document.getElementById('ptr');
+    document.addEventListener('touchstart',function(e){if(window.scrollY<=0&&!loading){y0=e.touches[0].clientY;active=true;}else active=false;},{passive:true});
+    document.addEventListener('touchmove',function(e){if(!active||!el)return;var dy=e.touches[0].clientY-y0;if(dy<=0){el.style.height='0';el.style.opacity='0';return;}var h=Math.min(dy*0.5,70);el.style.height=h+'px';el.style.opacity=Math.min(dy/70,1);el.textContent=dy>70?'↓  Release to refresh':'↓  Pull to refresh';},{passive:true});
+    document.addEventListener('touchend',function(){if(!active){return;}active=false;if(!el)return;var trig=parseFloat(el.style.height||'0')>=34;el.style.height='0';el.style.opacity='0';if(trig)load(true);},{passive:true});
+  })();
 
   if(!KEY){askKey();}else{boot();}
 </script>
