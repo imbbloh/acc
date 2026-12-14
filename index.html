@@ -23,10 +23,7 @@
   .brand b{font-size:21px;font-weight:800;letter-spacing:.3px;}
   .brand .sub{font:12px/1 ui-monospace,Menlo,monospace;color:var(--gold);}
   .gear{font-size:13px;color:var(--gold);background:none;border:none;cursor:pointer;font-weight:600;}
-  select{appearance:none;-webkit-appearance:none;width:100%;font-size:16px;font-weight:600;padding:14px 40px 14px 14px;
-         border:1px solid var(--border);border-radius:14px;background:var(--card)
-         url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f5c518' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>")
-         no-repeat right 14px center;color:var(--text);margin-bottom:14px;}
+  .chip-sep{flex:0 0 auto;width:1px;background:var(--border);height:18px;align-self:center;margin:0 4px;opacity:.7;}
   .count{text-align:center;font-size:13px;color:var(--muted);margin-bottom:6px;}
   .count b{color:var(--text);font-weight:700;}
   .count .low{color:var(--red);font-weight:700;}
@@ -84,7 +81,7 @@
     <button class="gear" onclick="settings()">Settings</button>
   </div>
   <div class="chips" id="chips"></div>
-  <select id="tab" onchange="load()"></select>
+  <input type="hidden" id="tab">
   <div class="count" id="meta">—</div>
   <div class="bar" id="barwrap"><i id="bar" style="width:0"></i></div>
   <div class="updated" id="updated"></div>
@@ -108,7 +105,7 @@
   var KEY = urlKey || localStorage.getItem('acctKey') || '';
   if(urlKey) localStorage.setItem('acctKey', urlKey);
   if(urlApi) localStorage.setItem('acctApi', urlApi);
-  var cur = null, statsMap = {}, lastMarked = null, undoTimer = null;
+  var cur = null, statsMap = {}, lastMarked = null, undoTimer = null, allTabs = [];
   var loading = false, COPY_LABEL = 'Use';
   // While a sheet request is in flight, block Copy & Mark Used so a stale
   // (still-syncing) account can't be copied/marked. Re-enabled only when the
@@ -164,14 +161,14 @@
 
   function curTab(){return document.getElementById('tab').value;}
   function setStats(stats){statsMap={};(stats||[]).forEach(function(x){statsMap[x.name]=x;});}
-  function labelFor(t){var x=statsMap[t];return x?(t+' ('+x.remaining+')'):t;}
-  function fillTabs(tabs){var sel=document.getElementById('tab');var keep=sel.value;sel.innerHTML='';(tabs||[]).forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=labelFor(t);sel.appendChild(o);});if(keep&&tabs.indexOf(keep)>=0)sel.value=keep;buildChips(tabs);}
-  // Quick-switch region chips (mirror the dropdown, one-tap).
+  function getRecentTabs(){try{return JSON.parse(localStorage.getItem('recentTabs')||'[]');}catch(e){return[];}}
+  function addRecentTab(t){var r=getRecentTabs().filter(function(x){return x!==t;});r.unshift(t);localStorage.setItem('recentTabs',JSON.stringify(r.slice(0,2)));}
+  function fillTabs(tabs){allTabs=tabs||[];var keep=curTab();if(!keep||allTabs.indexOf(keep)<0){var rec=getRecentTabs();var fallback=rec.filter(function(x){return allTabs.indexOf(x)>=0;})[0]||allTabs[0]||'';document.getElementById('tab').value=fallback;}buildChips(allTabs);}
   function chipShort(t){return t.replace(/\s*-\s*/,' · ');}
-  function buildChips(tabs){var w=document.getElementById('chips');if(!w)return;w.innerHTML='';(tabs||[]).forEach(function(t){var b=document.createElement('button');b.className='chip';b.setAttribute('data-tab',t);b.onclick=function(){selectTab(t);};w.appendChild(b);});refreshChips();}
-  function refreshChips(){var w=document.getElementById('chips');if(!w)return;var active=curTab();[].forEach.call(w.children,function(b){var t=b.getAttribute('data-tab');var x=statsMap[t];var rem=x?x.remaining:null;b.innerHTML=chipShort(t)+(rem!=null?'<span class="c">'+rem+'</span>':'');b.className='chip'+(t===active?' active':'')+((rem!=null&&rem<=3)?' lowstock':'');if(t===active&&b.scrollIntoView)b.scrollIntoView({inline:'center',block:'nearest'});});}
-  function selectTab(t){if(t===curTab())return;document.getElementById('tab').value=t;refreshChips();load();}
-  function updateTabLabel(t){var sel=document.getElementById('tab');for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===t){sel.options[i].textContent=labelFor(t);break;}}}
+  function buildChips(tabs){var w=document.getElementById('chips');if(!w)return;w.innerHTML='';var rec=getRecentTabs().filter(function(x){return tabs.indexOf(x)>=0;});var rest=tabs.filter(function(t){return rec.indexOf(t)<0;});var showSep=rec.length>0&&rest.length>0;rec.concat(rest).forEach(function(t,i){if(showSep&&i===rec.length){var sep=document.createElement('div');sep.className='chip-sep';w.appendChild(sep);}var b=document.createElement('button');b.className='chip';b.setAttribute('data-tab',t);b.onclick=function(){selectTab(t);};w.appendChild(b);});refreshChips();}
+  function refreshChips(){var w=document.getElementById('chips');if(!w)return;var active=curTab();[].forEach.call(w.querySelectorAll('.chip'),function(b){var t=b.getAttribute('data-tab');var x=statsMap[t];var rem=x?x.remaining:null;b.innerHTML=chipShort(t)+(rem!=null?'<span class="c">'+rem+'</span>':'');b.className='chip'+(t===active?' active':'')+((rem!=null&&rem<=3)?' lowstock':'');if(t===active&&b.scrollIntoView)b.scrollIntoView({inline:'center',block:'nearest'});});}
+  function selectTab(t){if(t===curTab())return;document.getElementById('tab').value=t;addRecentTab(t);buildChips(allTabs);load();}
+  function updateTabLabel(t){refreshChips();}
 
   function boot(){
     setLoading(true);
