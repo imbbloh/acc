@@ -71,11 +71,9 @@
          background:#101014;color:var(--text);border:1px solid var(--gold);padding:13px;border-radius:14px;font-size:14px;font-weight:600;
          text-align:center;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:none;}
   .toast.show{opacity:1;transform:translateY(0);}
-  .updated{font-size:12px;margin:-4px 0 10px;color:var(--muted);display:flex;align-items:center;gap:6px;}
+  .updated{margin:-4px 0 10px;display:flex;align-items:center;}
   .updated::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--muted);}
-  .updated.live{color:#3fd968;}
   .updated.live::before{background:#3fd968;box-shadow:0 0 6px #3fd96899;}
-  .updated.sync{color:#e3b341;}
   .updated.sync::before{background:#e3b341;}
 </style>
 </head>
@@ -121,9 +119,9 @@
   var liveAt = 0;
   function relTime(t){var s=Math.round((Date.now()-t)/1000);if(s<10)return'just now';if(s<60)return s+'s ago';var m=Math.round(s/60);if(m<60)return m+'m ago';return Math.round(m/60)+'h ago';}
   function updateFreshness(){var el=document.getElementById('updated');if(!el)return;
-    if(loading){el.className='updated sync';el.textContent='Syncing with sheet…';return;}
-    if(liveAt){el.className='updated live';el.textContent='Updated '+relTime(liveAt)+' · live';}
-    else{el.className='updated';el.textContent='';}}
+    if(loading){el.className='updated sync';el.title='Syncing…';return;}
+    if(liveAt){el.className='updated live';el.title='Updated '+relTime(liveAt);}
+    else{el.className='updated';el.title='';}}
   setInterval(updateFreshness,15000);
   function cacheGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
   function cacheSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
