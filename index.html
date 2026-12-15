@@ -23,7 +23,6 @@
   .brand b{font-size:21px;font-weight:800;letter-spacing:.3px;}
   .brand .sub{font:12px/1 ui-monospace,Menlo,monospace;color:var(--gold);}
   .gear{font-size:13px;color:var(--gold);background:none;border:none;cursor:pointer;font-weight:600;}
-  .chip-sep{flex:0 0 auto;width:1px;background:var(--border);height:18px;align-self:center;margin:0 4px;opacity:.7;}
   .count{text-align:center;font-size:13px;color:var(--muted);margin-bottom:6px;}
   .count b{color:var(--text);font-weight:700;}
   .count .low{color:var(--red);font-weight:700;}
@@ -47,16 +46,21 @@
   .mini{flex:1;background:var(--card2);border:1px solid var(--border);color:var(--gold);border-radius:14px;padding:15px;font-size:15px;font-weight:600;cursor:pointer;}
   .mini:active{border-color:var(--gold);}
   .wide{width:100%;}
-  .refresh{background:transparent;color:var(--muted);border:1px solid var(--border);}
   .ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);opacity:0;transition:height .12s,opacity .12s;}
+  /* Chips outer: clips to show only recent chips; pull-right reveals all */
+  .chips-outer{position:relative;overflow:hidden;margin-bottom:0;}
+  .chips-outer::after{content:'';position:absolute;right:0;top:0;bottom:12px;width:48px;
+    background:linear-gradient(to right,transparent,var(--bg));pointer-events:none;transition:opacity .18s;}
+  .chips-outer.expanded::after{opacity:0;}
   .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
   .chips::-webkit-scrollbar{display:none;}
+  .chip-sep{flex:0 0 auto;width:1px;background:var(--border);height:18px;align-self:center;margin:0 4px;opacity:.7;}
   .chip{flex:0 0 auto;background:var(--card);border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:9px 14px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .12s,color .12s,border-color .12s;}
   .chip .c{opacity:.7;margin-left:5px;font-variant-numeric:tabular-nums;}
   .chip.active{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#161300;border-color:var(--gold);}
   .chip.lowstock:not(.active){color:var(--red);border-color:#50262a;}
   .big.ok{background:#3fd968 !important;color:#07210f;box-shadow:0 8px 24px rgba(63,217,104,.25);}
-.undo{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;
+  .undo{position:fixed;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:528px;margin:0 auto;
        display:none;align-items:center;justify-content:space-between;gap:12px;background:#101014;border:1px solid var(--border);
        border-radius:14px;padding:11px 12px 11px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:20;}
   .undo.show{display:flex;}
@@ -80,7 +84,9 @@
     <div class="name"><b>imbbloh</b><span class="sub">accounts</span></div>
     <button class="gear" onclick="settings()">Settings</button>
   </div>
-  <div class="chips" id="chips"></div>
+  <div class="chips-outer" id="chipsOuter">
+    <div class="chips" id="chips"></div>
+  </div>
   <input type="hidden" id="tab">
   <div class="count" id="meta">—</div>
   <div class="bar" id="barwrap"><i id="bar" style="width:0"></i></div>
@@ -93,7 +99,7 @@
   </div>
   <input id="note" placeholder="note / buyer (optional)">
   <button class="big" id="copyBtn" onclick="copyAndNext()">Use</button>
-  <button class="mini wide refresh" onclick="load(true)">Refresh</button>
+  <button class="mini wide" id="copyBothBtn" onclick="copyBoth()">Copy</button>
   <div class="undo" id="undobar"><span>Account marked used</span><button onclick="undoMark()">Undo</button></div>
   <div class="toast" id="toast"></div>
 
@@ -107,18 +113,17 @@
   if(urlApi) localStorage.setItem('acctApi', urlApi);
   var cur = null, statsMap = {}, lastMarked = null, undoTimer = null, allTabs = [];
   var loading = false, COPY_LABEL = 'Use';
-  // While a sheet request is in flight, block Copy & Mark Used so a stale
-  // (still-syncing) account can't be copied/marked. Re-enabled only when the
-  // authoritative response renders.
-  function setLoading(on){loading=on;updateFreshness();}   // sync indicator only — never blocks the button
+  var chipsExpanded = false, chipsCW = 0;
+
+  function setLoading(on){loading=on;updateFreshness();}
   function setBtnBusy(on){var b=document.getElementById('copyBtn');if(!b)return;if(on){b.disabled=true;b.textContent='Working…';}else{b.textContent=COPY_LABEL;b.disabled=!(cur&&cur.row>=0);}}
-  var liveAt = 0;   // when the current on-screen account last came from a live sheet response
+  var liveAt = 0;
   function relTime(t){var s=Math.round((Date.now()-t)/1000);if(s<10)return'just now';if(s<60)return s+'s ago';var m=Math.round(s/60);if(m<60)return m+'m ago';return Math.round(m/60)+'h ago';}
   function updateFreshness(){var el=document.getElementById('updated');if(!el)return;
     if(loading){el.className='updated sync';el.textContent='Syncing with sheet…';return;}
     if(liveAt){el.className='updated live';el.textContent='Updated '+relTime(liveAt)+' · live';}
     else{el.className='updated';el.textContent='';}}
-  setInterval(updateFreshness,15000);   // keep the "x ago" fresh
+  setInterval(updateFreshness,15000);
   function cacheGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
   function cacheSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 
@@ -150,8 +155,8 @@
       if(r&&r.error==='unauthorized'){askKey();}return;}
     if(r.tab){cacheSet('acct_'+r.tab,r);localStorage.setItem('lastTab',r.tab);if(typeof r.remaining==='number'){statsMap[r.tab]={name:r.tab,remaining:r.remaining,total:r.total};updateTabLabel(r.tab);}refreshChips();}
     if(r.row<0){meta.innerHTML='<span class="low">No unused accounts left in '+r.tab+'</span>';setVals('—','—');btn.disabled=true;bar.style.width='0';return;}
-    btn.textContent=COPY_LABEL;btn.disabled=false;   // ready immediately; mark-time verify guards stale data
-    if(!loading){liveAt=Date.now();}   // this render came from a live response
+    btn.textContent=COPY_LABEL;btn.disabled=false;
+    if(!loading){liveAt=Date.now();}
     updateFreshness();
     var low=r.remaining<=5;
     meta.innerHTML='<b class="'+(low?'low':'')+'">'+r.remaining+'</b> of '+r.total+' left'+(low?' · low stock':'')+' · row '+r.row;
@@ -163,11 +168,51 @@
   function setStats(stats){statsMap={};(stats||[]).forEach(function(x){statsMap[x.name]=x;});}
   function getRecentTabs(){try{return JSON.parse(localStorage.getItem('recentTabs')||'[]');}catch(e){return[];}}
   function addRecentTab(t){var r=getRecentTabs().filter(function(x){return x!==t;});r.unshift(t);localStorage.setItem('recentTabs',JSON.stringify(r.slice(0,2)));}
+
+  // --- Chips collapse/expand ---
+  function chipsApplyWidth(w){
+    var outer=document.getElementById('chipsOuter');if(!outer)return;
+    if(w>0){outer.style.maxWidth=w+'px';outer.classList.remove('expanded');}
+    else{outer.style.maxWidth='';outer.classList.add('expanded');}
+  }
+  function chipsSnap(expand,animate){
+    var outer=document.getElementById('chipsOuter');if(!outer)return;
+    chipsExpanded=expand;
+    if(animate){outer.style.transition='max-width .22s ease';}
+    if(expand){outer.style.maxWidth='';outer.classList.add('expanded');}
+    else{outer.style.maxWidth=chipsCW+'px';outer.classList.remove('expanded');var c=document.getElementById('chips');if(c)c.scrollLeft=0;}
+    if(animate)setTimeout(function(){outer.style.transition='';},260);
+  }
+  function measureChipsCollapse(){
+    requestAnimationFrame(function(){
+      var rec=getRecentTabs().filter(function(x){return allTabs.indexOf(x)>=0;});
+      var hasMore=rec.length>0&&allTabs.length>rec.length;
+      if(!hasMore){chipsCW=0;chipsApplyWidth(0);return;}
+      var chips=document.getElementById('chips');if(!chips)return;
+      var els=chips.querySelectorAll('.chip');
+      var total=0;
+      for(var i=0;i<Math.min(rec.length,els.length);i++){total+=els[i].offsetWidth+(i<rec.length-1?8:14);}
+      chipsCW=total;
+      if(!chipsExpanded)chipsApplyWidth(chipsCW);
+    });
+  }
+
   function fillTabs(tabs){allTabs=tabs||[];var keep=curTab();if(!keep||allTabs.indexOf(keep)<0){var rec=getRecentTabs();var fallback=rec.filter(function(x){return allTabs.indexOf(x)>=0;})[0]||allTabs[0]||'';document.getElementById('tab').value=fallback;}buildChips(allTabs);}
   function chipShort(t){return t.replace(/\s*-\s*/,' · ');}
-  function buildChips(tabs){var w=document.getElementById('chips');if(!w)return;w.innerHTML='';var rec=getRecentTabs().filter(function(x){return tabs.indexOf(x)>=0;});var rest=tabs.filter(function(t){return rec.indexOf(t)<0;});var showSep=rec.length>0&&rest.length>0;rec.concat(rest).forEach(function(t,i){if(showSep&&i===rec.length){var sep=document.createElement('div');sep.className='chip-sep';w.appendChild(sep);}var b=document.createElement('button');b.className='chip';b.setAttribute('data-tab',t);b.onclick=function(){selectTab(t);};w.appendChild(b);});refreshChips();}
+  function buildChips(tabs){
+    var w=document.getElementById('chips');if(!w)return;w.innerHTML='';
+    var rec=getRecentTabs().filter(function(x){return tabs.indexOf(x)>=0;});
+    var rest=tabs.filter(function(t){return rec.indexOf(t)<0;});
+    var showSep=rec.length>0&&rest.length>0;
+    rec.concat(rest).forEach(function(t,i){
+      if(showSep&&i===rec.length){var sep=document.createElement('div');sep.className='chip-sep';w.appendChild(sep);}
+      var b=document.createElement('button');b.className='chip';b.setAttribute('data-tab',t);b.onclick=function(){selectTab(t);};w.appendChild(b);
+    });
+    refreshChips();
+    measureChipsCollapse();
+  }
   function refreshChips(){var w=document.getElementById('chips');if(!w)return;var active=curTab();[].forEach.call(w.querySelectorAll('.chip'),function(b){var t=b.getAttribute('data-tab');var x=statsMap[t];var rem=x?x.remaining:null;b.innerHTML=chipShort(t)+(rem!=null?'<span class="c">'+rem+'</span>':'');b.className='chip'+(t===active?' active':'')+((rem!=null&&rem<=3)?' lowstock':'');if(t===active&&b.scrollIntoView)b.scrollIntoView({inline:'center',block:'nearest'});});}
-  function selectTab(t){if(t===curTab())return;document.getElementById('tab').value=t;addRecentTab(t);buildChips(allTabs);load();}
+  function selectTab(t){if(t===curTab())return;document.getElementById('tab').value=t;addRecentTab(t);buildChips(allTabs);chipsSnap(false,true);load();}
   function updateTabLabel(t){refreshChips();}
 
   function boot(){
@@ -186,6 +231,7 @@
   }
   function load(fresh){setLoading(true);document.getElementById('meta').textContent='Loading…';jsonp({action:'next',tab:curTab(),fresh:fresh?1:0},function(res){setLoading(false);render(res);});}
   function copyField(which){if(!cur||cur.row<0)return;var ok=copyText(which==='email'?cur.email:cur.password);flash(which==='email'?'email':'pw');toast(ok?('Copied '+(which==='email'?'email':'password')):'Copy failed — long-press the value');}
+  function copyBoth(){if(!cur||cur.row<0)return;var ok=copyText(cur.email+'\n'+cur.password);flash('email');flash('pw');toast(ok?'Copied email & password':'Copy failed — tap individual fields');}
   function btnFlash(){var b=document.getElementById('copyBtn');if(!b)return;b.classList.add('ok');b.textContent='Copied ✓';clearTimeout(b._f);b._f=setTimeout(function(){b.classList.remove('ok');b.textContent=COPY_LABEL;b.disabled=!(cur&&cur.row>=0);},1200);}
   function copyAndNext(){if(!cur||cur.row<0)return;
     if(cur.remaining<=1&&!confirm('This is the LAST account in '+curTab()+'. Mark it used?'))return;
@@ -197,14 +243,41 @@
   function askKey(){var k=prompt('Enter access key:',KEY||'');if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);boot();}}
   function settings(){var a=prompt('Apps Script /exec URL:',API);if(a!=null){API=a.trim();localStorage.setItem('acctApi',API);}var k=prompt('Access key:',KEY);if(k!=null){KEY=k.trim();localStorage.setItem('acctKey',KEY);}boot();}
 
-  // Refresh the current tab's stock when you return to the app.
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&KEY&&cur){load();}});
 
-  // Pull-to-refresh: drag down from the top to force a fresh load.
+  // Pull-to-refresh with haptic on trigger
   (function(){var y0=0,active=false,el=document.getElementById('ptr');
     document.addEventListener('touchstart',function(e){if(window.scrollY<=0&&!loading){y0=e.touches[0].clientY;active=true;}else active=false;},{passive:true});
     document.addEventListener('touchmove',function(e){if(!active||!el)return;var dy=e.touches[0].clientY-y0;if(dy<=0){el.style.height='0';el.style.opacity='0';return;}var h=Math.min(dy*0.5,70);el.style.height=h+'px';el.style.opacity=Math.min(dy/70,1);el.textContent=dy>70?'↓  Release to refresh':'↓  Pull to refresh';},{passive:true});
-    document.addEventListener('touchend',function(){if(!active){return;}active=false;if(!el)return;var trig=parseFloat(el.style.height||'0')>=34;el.style.height='0';el.style.opacity='0';if(trig)load(true);},{passive:true});
+    document.addEventListener('touchend',function(){if(!active){return;}active=false;if(!el)return;var trig=parseFloat(el.style.height||'0')>=34;el.style.height='0';el.style.opacity='0';if(trig){if(navigator.vibrate)navigator.vibrate(10);load(true);}},{passive:true});
+  })();
+
+  // Pull-right on chips to reveal all, snap back when collapsed
+  (function(){
+    var outer=document.getElementById('chipsOuter');if(!outer)return;
+    var x0,y0,dragging=false,axis=null,THRESH=70;
+    outer.addEventListener('touchstart',function(e){
+      if(chipsExpanded)return;
+      x0=e.touches[0].clientX;y0=e.touches[0].clientY;dragging=true;axis=null;
+    },{passive:true});
+    outer.addEventListener('touchmove',function(e){
+      if(!dragging||chipsExpanded)return;
+      var dx=e.touches[0].clientX-x0,dy=e.touches[0].clientY-y0;
+      if(!axis){if(Math.abs(dx)>6||Math.abs(dy)>6)axis=Math.abs(dx)>=Math.abs(dy)?'h':'v';}
+      if(axis!=='h'||dx<=0)return;
+      e.preventDefault();
+      var chips=document.getElementById('chips');
+      var full=chips?chips.scrollWidth:chipsCW*3;
+      var pct=Math.min(dx/THRESH,1);
+      outer.style.maxWidth=(chipsCW+(full-chipsCW)*pct)+'px';
+    },{passive:false});
+    outer.addEventListener('touchend',function(e){
+      if(!dragging||chipsExpanded){dragging=false;return;}
+      dragging=false;
+      var dx=e.changedTouches[0].clientX-x0;
+      if(axis==='h'&&dx>=THRESH){chipsSnap(true,true);if(navigator.vibrate)navigator.vibrate(10);}
+      else{chipsSnap(false,true);}
+    },{passive:true});
   })();
 
   if(!KEY){askKey();}else{boot();}
