@@ -1,0 +1,1154 @@
+// ==UserScript==
+// @name         WhatsApp Toolkit - imbbloh
+// @namespace    imbbloh
+// @version      3.0
+// @description  One slim bar above the message box: quick replies with photos (⚡ menu, pinned buttons, /shortcuts) + orders overview (picks up order notes and AI confirmations; archived chat = completed).
+// @match        https://web.whatsapp.com/*
+// @grant        none
+// @run-at       document-idle
+// @homepageURL  https://github.com/imbbloh/acc/tree/main/whatsapp-toolkit
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 16:50');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
+
+  /* ================= QUICK REPLIES ================= */
+  const QR = (() => {
+  const P = 'wqr';
+
+  /* ================= PRESET REPLIES =================
+   * Copied from "Carousell Quick Reply - imbbloh" 5.55.69 (reply buttons + FAQ answers).
+   * Photos are file names in the same folder the Carousell script uses (Downloads/carousell).
+   * To update after editing in Carousell: Carousell ⚙ → Export, then here ⚙ → Import. */
+  const DEFAULTS = {
+    "pills": [
+      {
+        "label": "GTA 6",
+        "key": "gta6",
+        "text": "Info in listing description. Do take a look! 😊\n\nWS 🟢📞 8️⃣5️⃣2️⃣8️⃣ 2️⃣7️⃣1️⃣2️⃣\nTE 🔵📞 imbbloh",
+        "files": [],
+        "color": "#E60012",
+        "textColor": "#ffffff"
+      },
+      {
+        "label": "Switch Premium",
+        "key": "sp",
+        "text": "Hi! Lee here 👋 Guide attached — please take a look first, including the info below.\n🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰\n🕹️ Switch — Premium Version\n🔹 Account provided to download game — play using your own profile.\n🔹 Prices are listed in the description.\n🔹 Download guide is attached above.",
+        "files": [
+          "premium1.jpg",
+          "premium2.jpg"
+        ],
+        "color": "#E60012",
+        "textColor": "#ffffff"
+      },
+      {
+        "label": "Switch Normal",
+        "key": "sn",
+        "text": "Hi! Lee here 👋 Guide attached — please take a look first, including the info below.\n🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰\n🕹 Switch – Normal Version\n🔸 Account provided to download game — play on provided profile only.\n🔸 Play offline only — Airplane Mode ON.\n🔸 Prices are listed in the description.\n🔸 Download guide is above.\nAny questions feel free to ask, otherwise let me know when ready for payment! 😊",
+        "files": [
+          "normal1.jpg",
+          "normal2.jpg",
+          "normal3.jpg"
+        ],
+        "color": "#E60012",
+        "textColor": "#ffffff"
+      },
+      {
+        "label": "PS Premium",
+        "key": "pp",
+        "text": "Hi! Lee here 👋\nGuide attached — please take a look first, including the info below.\n🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰\n🕹️ PlayStation— Premium Version\n🔹 Account provided to download game — play using your own profile.\n🔹 Prices are listed in the description.\n🔹 Download guide is attached — please take a look!",
+        "files": [
+          "pspremium1.jpg",
+          "pspremium2.jpg"
+        ],
+        "color": "#003791",
+        "textColor": "#ffffff"
+      },
+      {
+        "label": "PS Normal",
+        "key": "pn",
+        "text": "Hi! Lee here 👋 Guide attached — please take a look first, including the info below.\n🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰 🟰\n🕹️ PlayStation— Normal Version\n🔸 Account provided to download game — play on provided profile only.\n🔸 Internet required to play.\n🔸 Prices are listed in the description.\n🔸 Download guide is attached above.\nAny questions feel free to ask, otherwise let me know when ready for payment! 😊",
+        "files": [
+          "psnormal1.jpg",
+          "psnormal2.jpg"
+        ],
+        "color": "#003791",
+        "textColor": "#ffffff"
+      },
+      {
+        "label": "Digital Code",
+        "key": "dc",
+        "text": "Info in listing description. Do take a look! 😊\n\nDigital Code = Send you game key only, no accounts.\n\nWS 🟢📞 8️⃣5️⃣2️⃣8️⃣ 2️⃣7️⃣1️⃣2️⃣\nTE 🔵📞 imbbloh",
+        "files": [],
+        "color": "#FFD400",
+        "textColor": "#1a1a1a"
+      },
+      {
+        "label": "Redeem",
+        "key": "redeem",
+        "text": "Hi there! 👋\nPlease redeem your game code on your Nintendo Switch by following the steps below:\n▶️ 1. Launch the Nintendo eShop on your Nintendo Switch console.\n\n▶️ 2. Scroll down to the last option and select “番号の入力 (Enter Code)”.\n\n▶️ 3. Enter the game code below:\n🔑 {code}\n———————————————\n▶️ 4. After redeemed all the codes, search for the game title shown below and click purchase.\n🎮 Game: {game}\n\n⚠️ Important: Please redeem the code first, then search for and purchase the game in the eShop.",
+        "files": [
+          "redeem.jpg"
+        ],
+        "color": "#FFD400",
+        "textColor": "#1a1a1a"
+      },
+      {
+        "label": "Payment",
+        "key": "pay",
+        "text": "If you'd like to get anything else, just let me know 😊\nThe payment QR code is attached above. Once you've made the payment, please:\n1. Attach a screenshot of your payment here for reference.",
+        "files": [
+          "payment_imbbloh.jpg"
+        ],
+        "color": "#e5e7eb",
+        "textColor": "#1a1a1a"
+      }
+    ],
+    "faqs": [
+      {
+        "label": "Access code typed",
+        "key": "otp",
+        "text": "Thanks! 😊 Please stay on that screen (don't press Back) and wait — we'll send you the OTP shortly 🙏",
+        "files": []
+      },
+      {
+        "label": "Order status",
+        "key": "status",
+        "text": "Hi, your order is being processed 😊 We'll update you here once it's ready — thanks for your patience! 🙏",
+        "files": []
+      },
+      {
+        "label": "Account country (Digital Code)",
+        "key": "funds",
+        "text": "Hi! 😊 No worries — please follow Step 1 in the guide above to change your Nintendo account country/region to '{country}' first\n(you can change it back after redeeming the code).\n\n💰 If you have balance credit funds in your eShop (e.g. USD), let us know the exact balance — we'll check and advise if can be spent to $0.",
+        "files": []
+      },
+      {
+        "label": "Code vs Premium",
+        "key": "codediff",
+        "text": "Digital Code vs Premium Version vs Normal Version - What's the difference?\n\n🔑 Digital Code\n* We send you an eShop code to redeem on your OWN Nintendo account (Redeem on eShop).\n* Game stays on your OWN account.\n\n🟢 Premium Version\n* Account provided to download the game.\n* Play using your own profile.\n* Provided account do not remove.\n\n🟡 Normal Version\n* Account provided to download the game.\n* Play on the provided profile only.\n* Switch: Play offline only - Airplane Mode ON.\n* PlayStation: Internet required to play.\n\nPrices are listed in the description.",
+        "files": []
+      },
+      {
+        "label": "How to pay",
+        "key": "howpay",
+        "text": "Info in listing description. Do take a look! 😊\nWS 🟢📞 8️⃣5️⃣2️⃣8️⃣ 2️⃣7️⃣1️⃣2️⃣\nTE 🔵📞 imbbloh",
+        "files": []
+      },
+      {
+        "label": "Game file size",
+        "key": "size",
+        "text": "Hi! 😊 Each game takes up a different amount of storage. Here's how to check the exact size:\n\n1️⃣ Tap the Nintendo eShop link in our listing description.\n2️⃣ On the Nintendo page, scroll down to \"About this item\".\n3️⃣ Look for \"Game file size\" (see the photo above) — that's the space you'll need.\n\n🔍 Quicker way: just Google \"{game} game size\" — the size usually shows up right in the search results (Google is your best friend here 😄).\n\n💡 Tips:\n• Leave some extra space for game updates / DLC.\n• Check your free space: System Settings → Data Management.\n• Not enough space? You can add a microSD card (Switch 1) or microSD Express card (Switch 2).",
+        "files": [
+          "game_file_size.png"
+        ]
+      },
+      {
+        "label": "Price question",
+        "key": "price",
+        "text": "Prices are in the listing description, please take a look 😊\nOr refer to the full catalog via the link on my profile page 👇",
+        "files": [
+          "full_catalog1.png",
+          "full_catalog2.jpg"
+        ]
+      }
+    ],
+    "countries": [
+      "Japan",
+      "Australia",
+      "Brazil",
+      "Canada",
+      "Hong Kong",
+      "Mexico",
+      "United States"
+    ]
+  };
+
+  /* ---------- storage (this browser, web.whatsapp.com) ---------- */
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const getData = () => { const d = lsGet(P + '-data', null); return d && Array.isArray(d.pills) ? d : clone(DEFAULTS); };
+  const setData = (d) => lsSet(P + '-data', d);
+  const autoSend = () => lsGet(P + '-autosend', false);
+  const collapsed = () => lsGet(P + '-collapsed', false);
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const low = (s) => String(s || '').toLowerCase();
+
+  /* ---------- turn a Carousell settings export into replies here ---------- */
+  const stripBot = (t) => String(t || '').replace(/\n*🤖[^\n]*\s*$/u, '');   // the "🤖 automated message" line is for Carousell auto-replies only
+  function fromCarousell(cfg) {
+    if (!cfg || !Array.isArray(cfg.groups)) throw new Error('not a Carousell Quick Reply settings file');
+    const pills = cfg.groups.flatMap((g) => (g.items || []).map((it) => ({
+      label: it.label, key: it.key || '', text: stripBot(it.text), files: it.files || [], color: g.color || '#e5e7eb', textColor: g.textColor || '#1a1a1a',
+    }))).filter((p) => p.label && (p.text.trim() || p.files.length));
+    const seen = new Set();
+    const faqs = (cfg.keywordReplies || []).filter((r) => r.enabled !== false && String(r.text || '').trim())
+      .map((r) => ({ label: r.name || 'Reply', key: r.key || '', text: stripBot(r.text), files: r.files || [] }))
+      .filter((r) => { const k = r.text.trim(); if (seen.has(k)) return false; seen.add(k); return true; });   // two FAQs with the same text → one
+    return { pills, faqs, countries: cfg.countries && cfg.countries.length ? cfg.countries : DEFAULTS.countries };
+  }
+
+  /* ---------- photos: read from your folder, kept in this browser after the first read ---------- */
+  function idb(mode, fn) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open(P + '-photos', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        try {
+          const tx = open.result.transaction('kv', mode);
+          const req = fn(tx.objectStore('kv'));
+          tx.oncomplete = () => resolve(req && req.result);
+          tx.onerror = () => reject(tx.error);
+        } catch (e) { reject(e); }
+      };
+    });
+  }
+  const idbGet = (k) => idb('readonly', (s) => s.get(k)).catch(() => null);
+  const idbSet = (k, v) => idb('readwrite', (s) => s.put(v, k)).catch(() => {});
+
+  async function pickFolder() {
+    if (!window.showDirectoryPicker) throw new Error('Folder access needs Chrome or Edge');
+    const h = await window.showDirectoryPicker({ id: 'wqr-photos', mode: 'read', startIn: 'downloads' });
+    await idbSet('dir', h);
+    return h;
+  }
+  async function folder(interactive) {
+    const h = await idbGet('dir');
+    if (h) {
+      let p = await h.queryPermission({ mode: 'read' });
+      if (p !== 'granted' && interactive) p = await h.requestPermission({ mode: 'read' });
+      if (p === 'granted') return h;
+      if (!interactive) return null;
+    }
+    return interactive ? pickFolder() : null;
+  }
+  // cached copies first (no prompt); the folder is only asked for when a photo isn't cached yet
+  async function readPhotos(names) {
+    const out = [], missing = [];
+    for (const n of names) { const f = await idbGet('file:' + n); if (f) out.push(f); else { out.push(null); missing.push(n); } }
+    if (!missing.length) return out;
+    const dir = await folder(true);
+    for (let i = 0; i < names.length; i++) {
+      if (out[i]) continue;
+      try {
+        const f = await (await dir.getFileHandle(names[i])).getFile();
+        await idbSet('file:' + names[i], f);
+        out[i] = f;
+      } catch { throw new Error('Photo "' + names[i] + '" is not in the chosen folder'); }
+    }
+    return out;
+  }
+  async function refreshPhotos() {   // ⚙ → re-read every photo from the folder (after you change a picture)
+    const d = getData(), names = [...new Set([...d.pills, ...d.faqs].flatMap((r) => r.files || []))];
+    const dir = await folder(true);
+    let n = 0; const miss = [];
+    for (const name of names) {
+      try { await idbSet('file:' + name, await (await dir.getFileHandle(name)).getFile()); n++; } catch { miss.push(name); }
+    }
+    return { n, miss };
+  }
+
+  /* ---------- WhatsApp page helpers ---------- */
+  const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const findComposer = () => document.querySelector('#main footer div[contenteditable="true"]') || document.querySelector('footer div[contenteditable="true"]');
+  const editables = () => [...document.querySelectorAll('div[contenteditable="true"]')];
+  // the image preview's caption box ("Add a caption"): a new editable outside the chat footer, sidebar and our own windows
+  const findNewCaptionBox = (before) => editables().filter((el) => !before.has(el) && !el.closest('#side') && !el.closest('#' + P + '-modal') &&
+    !(el.closest('#main') && el.closest('footer')) && isVisible(el)).pop() || null;
+  async function waitFor(fn, timeout = 5000, step = 100) {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(step); }
+    return null;
+  }
+  function pasteInto(target, dt) {
+    target.focus();
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }
+  function dropOn(target, dt) {
+    for (const type of ['dragenter', 'dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }
+  async function insertText(box, text) {
+    if (!text) return;
+    const dt = new DataTransfer(); dt.setData('text/plain', text);
+    pasteInto(box, dt);
+    await sleep(200);
+    if (!box.textContent.trim()) { box.focus(); document.execCommand('insertText', false, text); await sleep(150); }
+  }
+  // image preview send button is labelled "Send 1 selected" etc. (checked Dec 2026)
+  function findSendButton(withMedia) {
+    const sel = withMedia ? '[role="button"][aria-label^="Send"][aria-label$="selected"]'
+      : '#main footer [aria-label="Send"], #main footer [data-icon="send"], #main footer [data-icon="wds-ic-send-filled"]';
+    const el = [...document.querySelectorAll(sel)].filter(isVisible)[0];
+    return el ? el.closest('[role="button"], button') || el : null;
+  }
+  const chatName = () => { const h = document.querySelector('#main header span[dir="auto"]'); return h ? h.textContent.trim() : ''; };
+
+  /* ---------- toast ---------- */
+  function toast(msg, isErr) {
+    let t = document.getElementById(P + '-toast');
+    if (!t) { t = document.createElement('div'); t.id = P + '-toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.className = isErr ? 'err show' : 'show';
+    clearTimeout(t._h); t._h = setTimeout(() => (t.className = isErr ? 'err' : ''), isErr ? 4000 : 2600);
+  }
+
+  /* ---------- {code} {game} {country} {buyer} ---------- */
+  function fillCodes(text, codes) {   // same as the Carousell script: several codes → one 🔑 line each
+    const list = codes.map((c) => c.trim().toUpperCase()).filter(Boolean);
+    return String(text).split('\n').map((line) => {
+      if (!line.includes('{code}')) return line;
+      if (list.length <= 1) return line.replace(/\{code\}/g, list[0] || '');
+      return list.map((c) => line.replace(/\{code\}/g, c)).join('\n');
+    }).join('\n');
+  }
+  // asks only for what the reply needs → resolves with the finished text, or null if cancelled
+  function askVars(text) {
+    const need = { code: /\{code\}/.test(text), game: /\{game\}/.test(text), country: /\{country\}/.test(text) };
+    text = text.replace(/\{buyer\}/g, chatName());
+    if (!need.code && !need.game && !need.country) return Promise.resolve(text);
+    return new Promise((resolve) => {
+      const countries = getData().countries || ['Japan'];
+      const m = modal('<h2>Fill in the reply</h2>' +
+        (need.code ? '<label>🔑 Game code(s), one per line</label><textarea class="c" rows="3" style="text-transform:uppercase;font-family:monospace" placeholder="XXXX-XXXX-XXXX-XXXX"></textarea>' : '') +
+        (need.game ? '<label>🎮 Game title</label><input type="text" class="g">' : '') +
+        (need.country ? '<label>Country</label><select class="k">' + countries.map((c) => '<option>' + esc(c) + '</option>').join('') + '</select>' : '') +
+        '<div class="row"><span class="hint" style="flex:1">Ctrl+Enter = continue · Esc = cancel</span><button class="x">Cancel</button><button class="primary go">Continue</button></div>');
+      const done = (v) => { m.remove(); resolve(v); };
+      const go = () => {
+        let t = text;
+        if (need.code) { const codes = m.querySelector('.c').value.split(/\n+/).map((x) => x.trim()).filter(Boolean); if (!codes.length) return m.querySelector('.c').focus(); t = fillCodes(t, codes); }
+        if (need.game) t = t.replace(/\{game\}/g, m.querySelector('.g').value.trim());
+        if (need.country) t = t.replace(/\{country\}/g, m.querySelector('.k').value);
+        done(t);
+      };
+      m.querySelector('.go').onclick = go;
+      m.querySelector('.x').onclick = () => done(null);
+      m.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(); });
+      const first = m.querySelector('textarea, input, select'); if (first) first.focus();
+    });
+  }
+
+  /* ---------- send ---------- */
+  let busy = false;
+  async function send(reply) {
+    if (busy) return;
+    if (!findComposer()) return toast(document.querySelector('#main footer') ? 'Your AI agent is handling this chat – switch the box to "My reply" first' : 'Open a chat first', true);
+    busy = true;
+    try {
+      // photos first: the folder prompt (first time only) needs your click to still be "fresh"
+      let files = [];
+      if ((reply.files || []).length) files = await readPhotos(reply.files);
+      const text = await askVars(reply.text || '');
+      if (text == null) return;
+      const composer = findComposer();
+      if (!composer) return toast('Open a chat first', true);
+
+      if (files.length) {
+        const before = new Set(editables());
+        const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f));
+        pasteInto(composer, dt);
+        let box = await waitFor(() => findNewCaptionBox(before), 2500);
+        if (!box) { dropOn(document.querySelector('#main') || document.body, dt); box = await waitFor(() => findNewCaptionBox(before), 3500); }
+        if (!box) return toast("Couldn't open the image preview. WhatsApp may have changed its page.", true);
+        await sleep(250);
+        await insertText(box, text);
+      } else {
+        await insertText(composer, text);
+      }
+
+      if (autoSend()) {
+        await sleep(400);
+        const btn = await waitFor(() => findSendButton(files.length > 0), 2000);
+        if (btn) { btn.click(); toast('✓ Sent: ' + reply.label); }
+        else toast("Couldn't find the send button. Press Enter to send", true);
+      } else toast('Ready. Press Enter to send');
+    } catch (e) {
+      console.error('[' + P + ']', e);
+      toast(e && e.name === 'AbortError' ? 'Folder not chosen, so no photos sent' : 'Error: ' + e.message, true);
+    } finally { busy = false; }
+  }
+
+  /* ---------- styles ---------- */
+  const css = document.createElement('style');
+  css.textContent = `
+  #${P}-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111b21;color:#fff;padding:8px 14px;border-radius:8px;font:13px -apple-system,Segoe UI,sans-serif;z-index:2147483646;opacity:0;transition:opacity .2s;pointer-events:none}
+  #${P}-toast.show{opacity:1} #${P}-toast.err{background:#c0392b}
+  #${P}-modal{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:2147483645;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;color:#111b21}
+  #${P}-modal .box{background:#fff;border-radius:12px;width:440px;max-width:92vw;max-height:88vh;overflow:auto;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  #${P}-modal h2{font-size:16px;margin:0 0 8px}
+  #${P}-modal label{display:block;font-size:12px;font-weight:600;margin:10px 0 4px}
+  #${P}-modal input[type=text],#${P}-modal textarea,#${P}-modal select{width:100%;box-sizing:border-box;border:1px solid #d1d7db;border-radius:6px;padding:6px 8px;font:inherit}
+  #${P}-modal .row{display:flex;gap:6px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  #${P}-modal button{font:inherit;border:1px solid #d1d7db;background:#fff;border-radius:6px;padding:5px 12px;cursor:pointer}
+  #${P}-modal button.primary{background:#00a884;border-color:#00a884;color:#fff}
+  #${P}-modal .hint{color:#667781;font-size:12px}`;
+  document.head.appendChild(css);
+
+  function modal(html) {
+    document.getElementById(P + '-modal')?.remove();
+    const m = document.createElement('div');
+    m.id = P + '-modal';
+    m.innerHTML = '<div class="box">' + html + '</div>';
+    // keep WhatsApp's own shortcuts out while typing here
+    ['keydown', 'keyup', 'keypress', 'paste'].forEach((ev) => m.addEventListener(ev, (e) => e.stopPropagation()));
+    document.body.appendChild(m);
+    return m;
+  }
+
+  /* ---------- ⚙ settings ---------- */
+  async function openSettings() {
+    const d = getData(), h = await idbGet('dir');
+    const names = [...new Set([...d.pills, ...d.faqs].flatMap((r) => r.files || []))];
+    let cached = 0; for (const n of names) if (await idbGet('file:' + n)) cached++;
+    const m = modal('<h2>WhatsApp Quick Reply</h2>' +
+      '<label style="font-weight:normal"><input type="checkbox" class="auto"' + (autoSend() ? ' checked' : '') + '> Send automatically (leave off to check the message and press Enter yourself)</label>' +
+      '<label>Photos</label><div class="hint">Folder: ' + (h ? esc(h.name) : 'not chosen yet') + ' · ' + cached + ' of ' + names.length + ' photos saved in this browser</div>' +
+      '<div class="row"><button class="pick">Choose photo folder</button><button class="ref">Re-read all photos</button></div>' +
+      '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
+      '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
+      '<label>Orders</label><div class="hint">New order notes are picked up in the chat you have open. Scan all chats reads your older chats once (unread chats are skipped so they stay unread). Completed (archived) chats drop off by themselves every few minutes.</div>' +
+      '<div class="row"><button class="scanall">Scan all chats</button><button class="ordset">Item names, excluded chats, CSV import…</button></div>' +
+      (hooks.chatTitle() ? '<div class="row"><button class="excl">' + (hooks.isExcluded(hooks.chatTitle()) ? '✓ Include this chat (' + esc(hooks.chatTitle()) + ') in orders again' : '🚫 Exclude this chat (' + esc(hooks.chatTitle()) + ') from orders') + '</button></div>' : '') +
+      '<div class="row"><span style="flex:1"></span><button class="primary cls">Close</button></div>');
+    m.querySelector('.scanall').onclick = () => { m.remove(); hooks.scanAll(); };
+    m.querySelector('.ordset').onclick = () => { m.remove(); hooks.orderSettings(); };
+    const ex = m.querySelector('.excl');
+    if (ex) ex.onclick = () => { const t = hooks.chatTitle(), on = !hooks.isExcluded(t); hooks.setExcluded(t, on); toast(on ? '🚫 This chat is excluded from orders' : '✓ This chat counts as orders again'); openSettings(); };
+    m.querySelector('.pins').onchange = (e) => { localStorage.setItem('imb-pins', JSON.stringify(e.target.value.split(',').map((x) => x.trim().replace(/^\//, '')).filter(Boolean))); hooks.changed(); };
+    m.querySelector('.auto').onchange = (e) => lsSet(P + '-autosend', e.target.checked);
+    m.querySelector('.cls').onclick = () => m.remove();
+    m.addEventListener('mousedown', (e) => { if (e.target === m) m.remove(); });
+    m.querySelector('.pick').onclick = async () => { try { await pickFolder(); const r = await refreshPhotos(); toast(r.miss.length ? r.n + ' photos read · missing: ' + r.miss.join(', ') : '✓ ' + r.n + ' photos read', !!r.miss.length); openSettings(); } catch (e) { if (e.name !== 'AbortError') toast('Error: ' + e.message, true); } };
+    m.querySelector('.ref').onclick = async () => { try { const r = await refreshPhotos(); toast(r.miss.length ? r.n + ' photos read · missing: ' + r.miss.join(', ') : '✓ ' + r.n + ' photos read', !!r.miss.length); openSettings(); } catch (e) { if (e.name !== 'AbortError') toast('Error: ' + e.message, true); } };
+    m.querySelector('.imp').onclick = () => {
+      const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.json,application/json';
+      fi.onchange = async () => {
+        try { const nd = fromCarousell(JSON.parse(await fi.files[0].text())); setData(nd); hooks.changed(); toast('✓ Imported ' + nd.pills.length + ' buttons, ' + nd.faqs.length + ' answers'); openSettings(); }
+        catch (e) { toast('Import failed: ' + e.message, true); }
+      };
+      fi.click();
+    };
+    const rst = m.querySelector('.rst');
+    rst.onclick = () => {
+      if (!rst.dataset.sure) { rst.dataset.sure = '1'; rst.textContent = 'Click again to reset'; return; }
+      localStorage.removeItem(P + '-data'); hooks.changed(); toast('✓ Built-in replies restored'); openSettings();
+    };
+  }
+
+  return { getData, send, openSettings, toast };
+  })();
+
+  /* ================= ORDERS ================= */
+  const ORD = (() => {
+  const P = 'wor';
+
+  /* ================= STARTING LIST =================
+   * Orders read from your active chats on 21 Dec 2026. A chat's newer order note replaces its line(s) here. */
+  const BASELINE = [];   // your starting list is kept in your browser, not in this public file
+
+  /* Short names in your notes → the item name used in the summary (first match wins). Edit in ⚙. */
+  const DEFAULT_ALIASES = [
+    'santa hat = Pikachu Ears Santa Hat Keychain',
+    'christmas tree = Christmas Tree Pikachu',
+    'tree = Christmas Tree Pikachu',
+    'clodsire = Clodsire Pikachu Plush',
+    'figurine = Blind Box Pikachu Christmas Figurine',
+    'blind box = Blind Box Pikachu Christmas Keychain',
+    'porygon = Porygon Pikachu Keychain',
+    'snow = Snow Pikachu Keychain',
+    'cookie = Cookie Pikachu Keychain',
+    'exceed = EXCEED Model Trinity RX-78-2',
+    'trinity = EXCEED Model Trinity RX-78-2',
+    'fenrir = In ERA+ RMD 1/72 Fenrir',
+    'fat cat = Fat Cat 1/100 MG AZU RX-78-2',
+    'fatcat = Fat Cat 1/100 MG AZU RX-78-2',
+    'gta = GTA 6 PS5 empty box + poster',
+    'led = LED Unit add-on',
+    'codes = PS codes',
+  ].join('\n');
+
+  /* ---------- storage ---------- */
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  // The starting list lives in your browser (localStorage), so the script on GitHub carries no buyer names or numbers.
+  // A copy of the script that still has the list built in saves it once, the first time it runs.
+  if (BASELINE.length && localStorage.getItem(P + '-baseline') == null) lsSet(P + '-baseline', BASELINE);
+  const baseline = () => lsGet(P + '-baseline', null) || BASELINE;
+  const notes = () => lsGet(P + '-notes', {});              // { chatKey: { chat, at, text, items, name, phone, bal } } – latest order note per chat
+  const archivedAt = () => lsGet(P + '-archived', {});      // { chatKey: when first seen missing from your chat list }
+  const aliasText = () => lsGet(P + '-aliases', DEFAULT_ALIASES);
+  const excluded = () => lsGet(P + '-excluded', {});        // { chatKey: chat title } – chats you've taken out of the orders
+  function setExcluded(key, title, on) { const ex = excluded(); if (on) ex[key] = title || key; else delete ex[key]; lsSet(P + '-excluded', ex); }
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const low = (s) => String(s || '').toLowerCase();
+  const digits = (s) => String(s || '').replace(/\D/g, '');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const money = (n) => (n == null || n === '' || isNaN(+n) ? '' : '$' + (+n % 1 ? (+n).toFixed(2) : +n));
+  const fmtDate = (t) => { const v = typeof t === 'number' ? t : Date.parse(t); return isNaN(v) ? '' : new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); };
+  // one key per chat: its number when the name is a number, else the name
+  const chatKey = (title) => { const d = digits(title); return d.length >= 8 ? d.slice(-8) : low(title).trim(); };
+
+  /* ---------- reading an order note ---------- */
+  const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function aliasOf(name) {
+    const n = low(name);
+    for (const line of (aliasText() + '\n' + DEFAULT_ALIASES).split('\n')) {
+      const m = line.split('='); if (m.length < 2) continue;
+      const k = low(m[0]).trim(); if (k && new RegExp('(^|[^a-z0-9])' + reEsc(k) + '([^a-z0-9]|$)').test(n)) return m.slice(1).join('=').trim();
+    }
+    return null;
+  }
+  // Item name → summary name. A short name counts when the item starts with it ("gta 6 empty box" → gta) or makes up most of it,
+  // so "codes" doesn't swallow "Mario Kart codes". A name that already is a summary name stays as it is.
+  const canon = (name) => {
+    const n = String(name).trim().replace(/\s+/g, ' '), ln = low(n);
+    const lines = (aliasText() + '\n' + DEFAULT_ALIASES).split('\n').map((l) => l.split('=')).filter((m) => m.length >= 2 && m[0].trim())
+      .map((m) => [low(m[0]).trim(), m.slice(1).join('=').trim()]);
+    const exact = lines.find(([k, v]) => k === ln) || lines.find(([k, v]) => low(v) === ln); if (exact) return exact[1];
+    for (const [k, v] of lines)
+      if (new RegExp('(^|[^a-z0-9])' + reEsc(k) + '([^a-z0-9]|$)').test(ln) && (ln.startsWith(k) || k.length >= ln.length * 0.4)) return v;
+    return n;
+  };
+  const PHONE = /(?:\+?65[\s-]?)?\b([689]\d{3})[\s-]?(\d{4})\b/;
+  const BAL = /\bbal\b\.?\s*:?\s*(.*)$/i;
+  // Your note, e.g.  "Porygon x2 / Alex / 81234567 / Bal $25+$30"  or  "Fatcat / Sam Tan / 8123 4567 / Bal $20"
+  function parseNote(text) {
+    const t = String(text || '').trim();
+    if (!t || t.length > 400) return null;
+    const lines = t.split(/\n| \/ |\s\/\s/).map((l) => l.trim().replace(/^[•·●▪◦*\-–]+\s*/, '').replace(/[,;]+$/, '').trim()).filter(Boolean);
+    if (lines.length < 2 || lines.length > 12) return null;
+    let bal = null, phone = '', name = '';
+    const items = [];
+    for (const l of lines) {
+      const b = l.match(BAL);
+      if (b) { const ns = (b[1].match(/\d+(?:\.\d+)?/g) || []).map(Number); bal = ns.reduce((s, x) => s + x, 0); continue; }
+      const it = l.match(/^(.{2,60}?)\s*[x×]\s*(\d{1,3})$/i);
+      if (it && !/^name\b/i.test(l)) { items.push({ item: canon(it[1]), qty: +it[2] }); continue; }
+      const nm = l.match(/^(?:full\s*)?name\s*[:\-–]\s*(.+)$/i); if (nm) { name = name || nm[1].trim(); continue; }
+      const ph = l.match(PHONE);
+      if (ph) { phone = phone || ph[1] + ' ' + ph[2]; const rest = l.replace(ph[0], '').replace(/^(contact|number|no\.?|phone|hp|mobile|tel)\s*(number|no\.?)?\s*[:\-–]?\s*/i, '').replace(/^[\s:\-–]+|[\s:\-–]+$/g, '').trim(); if (rest && !name && !/\d/.test(rest) && rest.length < 40) name = rest; continue; }
+    }
+    if (bal == null && !(items.length && phone)) return null;     // not an order note: needs "Bal …", or items + a number
+    if (!items.length) {                                           // "Fatcat / Name / Bal $20": the first line is the item
+      const first = lines[0];
+      const known = aliasOf(first);                                // only a known item name counts here ("Alex / 8123 4567 / Bal $25" is not an item)
+      if (!known || PHONE.test(first) || BAL.test(first) || first.length > 60) return null;
+      items.push({ item: known, qty: 1 });
+    }
+    if (!name) { const cand = lines.find((l) => !BAL.test(l) && !PHONE.test(l) && !/[x×]\s*\d{1,3}$/i.test(l) && !/\d{3,}/.test(l) && l !== lines[0] && l.length < 40 && !/:/.test(l)); name = cand || ''; }
+    return { items, name, phone, bal };
+  }
+
+  /* Your AI agent's order confirmation, e.g. "Thanks Alex! … Your Porygon Pikachu Keychain x1 is secured with the $20 deposit — balance $30 + $4 courier".
+   * Counts only when it confirms a payment/deposit AND names a known item (so price quotes and FAQs don't count). */
+  const CONFIRM = /got your (paynow |paylah |payment |transfer )?(receipt|payment|transfer|note that the \$?\d+(\.\d+)? deposit)|payment received|received your (payment|transfer|deposit|paynow)|is (now )?secured with|secured with (the |your )?\$?\d+|deposit (is |has been )?received|locking in \d+/i;
+  function parseAiGameOrder(t) {
+    const g = t.match(/game title\s*:\s*([^\n]+)/i); if (!g) return null;
+    const paidM = t.match(/amount paid\s*:\s*\$\s*(\d+(?:\.\d+)?)/i);
+    if (!paidM && !CONFIRM.test(t)) return null;                     // only once it says what was paid
+    const ver = (t.match(/version\s*:\s*([^\n]+)/i) || [])[1];
+    const con = (t.match(/console(?: model)?\s*:\s*([^\n]+)/i) || [])[1];
+    const titles = g[1].split(/\s*(?:,|&|\+| and )\s*/).map((x) => x.trim()).filter(Boolean);
+    const nm = t.match(/verify,\s*([^:\n]{1,30}):/i) || t.match(/^(?:thanks|perfect|great|got it|noted)[,!]?\s+([A-Z][\w ]{1,20}?)(?=[!—–,.:])/);
+    const bal = t.match(/balance[^$\d]{0,20}\$\s*(\d+(?:\.\d+)?)/i);
+    return { items: titles.map((x) => ({ item: x + (ver ? ' (' + ver.trim() + ')' : ''), qty: 1 })), name: nm ? nm[1].trim() : '', phone: '',
+      bal: bal ? +bal[1] : 0, paid: paidM ? +paidM[1] : null, console: con ? con.trim() : '', ai: true };
+  }
+  function parseAiOrder(text) {
+    const t = String(text || '');
+    const game = parseAiGameOrder(t); if (game) return game;
+    if (!CONFIRM.test(t) || t.length > 1500) return null;
+    const items = new Map();
+    for (const seg of t.split(/[,\n\/•·;()]|\s[—–-]\s|:\s/)) {
+      const item = aliasOf(seg); if (!item) continue;
+      const q = seg.match(/[x×]\s*(\d{1,3})\b/i) || seg.match(/\b(\d{1,3})\s*[x×]\s/i);
+      const qty = q ? +q[1] : 1;
+      items.set(item, Math.max(items.get(item) || 0, qty));
+    }
+    if (!items.size) return null;
+    let bal = null;
+    if (/no balance|covers it in full|paid in full|fully paid|nothing (more )?to pay/i.test(t)) bal = 0;
+    const b = t.match(/\bbalance\b(?:\s+(?:is|due|of|left|remaining|amount))?[^$\d]{0,20}\$\s*(\d+(?:\.\d+)?)([^.\n\/]*)/i);
+    if (b) {
+      const eq = b[2].match(/=\s*\$?\s*(\d+(?:\.\d+)?)/);
+      if (eq) bal = +eq[1];
+      else { const plus = b[2].match(/^\s*\+\s*\$\s*(\d+(?:\.\d+)?)/); bal = +b[1] + (plus ? +plus[1] : 0); }
+    }
+    const ph = t.match(PHONE), nm = t.match(/^(?:thanks|perfect|great|got it|noted)[,!]?\s+([A-Z][\w ]{1,20}?)(?=[!—–,.])/);
+    return { items: [...items].map(([item, qty]) => ({ item, qty })), name: nm ? nm[1].trim() : '', phone: ph ? ph[1] + ' ' + ph[2] : '', bal, ai: true };
+  }
+
+  /* ---------- WhatsApp page ---------- */
+  const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  function openChatTitle() {
+    const h = document.querySelector('#main header'); if (!h) return '';
+    const NOT_NAME = /click here|contact info|group info|online|typing|last seen|recording|business account/i;   // the line under the name, not the name
+    const sp = [...h.querySelectorAll('span[title]')].map((x) => x.getAttribute('title')).find((x) => x && !NOT_NAME.test(x)); if (sp) return sp;
+    return String(h.innerText || h.textContent || '').split('\n').map((x) => x.trim()).find((x) => x.length > 2 && !NOT_NAME.test(x)) || '';
+  }
+  // clear notes saved under the header's sub-line by an earlier version
+  try { const n = JSON.parse(localStorage.getItem(P + '-notes') || '{}'); let ch = false;
+    for (const k of Object.keys(n)) if (/click here|contact info|group info|online|typing|last seen/i.test(k)) { delete n[k]; ch = true; }
+    if (ch) localStorage.setItem(P + '-notes', JSON.stringify(n)); } catch {}
+  // your own messages in the open chat that look like order notes
+  // A message you sent. WhatsApp keeps changing its markup, so several signs are accepted:
+  // old tick icons (data-icon "msg-check"/"msg-dblcheck"/"msg-time"), the newer svg ticks (<title>wds-ic-read / delivered / sent…),
+  // the screen-reader label "You:", the outgoing bubble tail, or the .message-out class.
+  function isMine(row) {
+    if (row.querySelector('.message-out, [data-icon*="check"], [data-icon*="clock"], [data-icon="tail-out"], [aria-label="You:"]')) return true;
+    if (row.querySelector('.message-in, [data-icon="tail-in"]')) return false;
+    return [...row.querySelectorAll('svg title')].some((t) => /wds-ic-(read|delivered|sent|pending|msg|check|clock|time)|tail-out/i.test(t.textContent));
+  }
+  function scanOpenChat() {
+    const main = document.querySelector('#main'); if (!main) return 0;
+    const title = openChatTitle(); if (!title) return 0;
+    const key = chatKey(title);
+    if (excluded()[key]) return 0;
+    let found = 0;
+    for (const row of main.querySelectorAll('[role="row"]')) {
+      if (!isMine(row)) continue;     // only messages you sent
+      // WhatsApp wraps phone numbers and links in their own selectable-text span INSIDE the message text,
+      // so take only the outermost spans – otherwise "8123 4567" alone is read as the message.
+      const sels = [...row.querySelectorAll('span.selectable-text')].filter((s) => !s.closest('[aria-label*="Quoted" i], .quoted-mention, [data-testid*="quoted"]')
+        && !(s.parentElement && s.parentElement.closest('span.selectable-text')));
+      if (!sels.length) continue;
+      let text = '', n = null;
+      for (const sel of sels.slice().reverse()) {                    // newest text block first
+        const t = sel.innerText || sel.textContent || '';
+        n = parseNote(t) || parseAiOrder(t); if (n) { text = t; break; }
+      }
+      if (!n) continue;
+      const pre = row.querySelector('[data-pre-plain-text]');
+      const m = pre && pre.getAttribute('data-pre-plain-text').match(/\[(\d{1,2}):(\d{2})\s?([ap]m), (\d+)\/(\d+)\/(\d{4})\]/i);
+      const at = m ? new Date(+m[6], +m[5] - 1, +m[4], (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0), +m[2]).getTime() : Date.now();
+      const all = notes(), cur = all[key];
+      if (cur && (cur.at > at || (cur.at === at && cur.text === text))) continue;     // keep only the newest note of the chat
+      all[key] = { chat: title, at, text, ...n };
+      lsSet(P + '-notes', all);
+      found++;
+    }
+    if (found) render();
+    return found;
+  }
+
+  // every chat in your (non-archived) list: { key: {title, unread} }
+  let lastList = null, listing = false;
+  async function readChatList() {
+    const pane = document.querySelector('#pane-side'); if (!pane || listing) return null;
+    listing = true;
+    const top = pane.scrollTop, seen = {};
+    try {
+      for (let y = 0; y <= pane.scrollHeight; y += 350) {
+        pane.scrollTop = y; await sleep(250);
+        for (const r of pane.querySelectorAll('[role="listitem"], [role="row"]')) {
+          const sp = r.querySelector('span[title]'); const title = sp && sp.getAttribute('title'); if (!title) continue;
+          seen[chatKey(title)] = { title, unread: /unread message/i.test(String(r.innerText || r.textContent || '').split('\n')[0]) };
+        }
+      }
+    } finally { pane.scrollTop = top; listing = false; }
+    const n = Object.keys(seen).length, prev = lsGet(P + '-listCount', 0);
+    if (n < 3 || n < prev * 0.7) return null;           // list not fully loaded – don't treat anything as archived
+    lsSet(P + '-listCount', n);
+    lastList = seen;
+    // a chat with orders that's no longer in the list has been archived → those orders are completed
+    const arch = archivedAt(), now = Date.now();
+    for (const k of new Set([...baseline().map((o) => chatKey(o.chat || o.phone)), ...Object.keys(notes())])) {
+      if (!seen[k] && !arch[k]) arch[k] = now;             // stays completed even if a new message brings the chat back – until a newer order note
+      if (!seen[k] && arch[k] && notes()[k] && notes()[k].at > arch[k]) arch[k] = now;   // a new order in it was archived again
+    }
+    lsSet(P + '-archived', arch);
+    lsSet(P + '-listAt', now);
+    return seen;
+  }
+
+  async function openChatByTitle(title, phone) {
+    const pane = document.querySelector('#pane-side');
+    const want = chatKey(title || phone);
+    if (pane) {
+      for (let y = 0; y <= pane.scrollHeight; y += 400) {
+        pane.scrollTop = y; await sleep(200);
+        const span = [...pane.querySelectorAll('span[title]')].find((s) => chatKey(s.getAttribute('title')) === want);
+        if (span) {
+          const r = span.getBoundingClientRect();
+          for (const ev of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+            const C = ev.startsWith('pointer') ? PointerEvent : MouseEvent;
+            span.dispatchEvent(new C(ev, { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5, button: 0 }));
+          }
+          return true;
+        }
+      }
+    }
+    const d = digits(phone || title);
+    if (d.length >= 8) { toast('Not in your chat list (archived?) – opening by number…'); location.href = 'https://web.whatsapp.com/send?phone=' + (d.length === 8 ? '65' + d : d); return true; }
+    toast('Chat not found in your list', true); return false;
+  }
+
+  // ⚙ → Scan all chats: opens each read chat, scrolls back a little, picks up order notes (unread chats are skipped so they stay unread)
+  let scanning = false;
+  async function scanAll(progress) {
+    if (scanning) return; scanning = true;
+    try {
+      const list = await readChatList();
+      if (!list) { toast('Chat list not loaded yet – try again', true); return; }
+      const entries = Object.values(list), skipped = [];
+      let i = 0, found = 0;
+      for (const c of entries) {
+        i++; progress('Scanning ' + i + ' / ' + entries.length + '…');
+        if (c.unread) { skipped.push(c.title); continue; }
+        if (!(await openChatByTitle(c.title))) continue;
+        await sleep(1200);
+        const main = document.querySelector('#main');
+        const sc = main && [...main.querySelectorAll('div')].filter((d) => /(auto|scroll)/.test(getComputedStyle(d).overflowY) && d.scrollHeight > d.clientHeight + 20).sort((a, b) => b.clientHeight - a.clientHeight)[0];
+        found += scanOpenChat();
+        if (sc) for (let k = 0; k < 4; k++) { sc.scrollTop = 0; await sleep(700); found += scanOpenChat(); }
+      }
+      progress('');
+      toast('✓ Scanned ' + (entries.length - skipped.length) + ' chats · ' + found + ' order note(s) updated' + (skipped.length ? ' · skipped ' + skipped.length + ' unread' : ''));
+      render();
+    } finally { scanning = false; }
+  }
+
+  /* ---------- the order list: starting list + order notes, minus archived (completed) chats ---------- */
+  function allOrders() {
+    const n = notes(), arch = archivedAt(), out = [];
+    const byChat = {};
+    for (const o of baseline()) { const k = chatKey(o.chat || o.phone); (byChat[k] = byChat[k] || []).push({ ...o, item: canon(o.item), key: k, at: Date.parse(o.date) || 0, src: 'list' }); }
+    for (const [k, note] of Object.entries(n)) {
+      const base = byChat[k] || [];
+      if (base.length && Math.max(...base.map((o) => o.at)) > note.at + 864e5) continue;   // starting list is newer than this note → keep the list
+      const b0 = base[0] || {};
+      byChat[k] = note.items.map((it, i) => ({
+        date: base.length ? b0.date : note.at, at: note.at, buyer: note.name || b0.buyer || note.chat, phone: note.phone ? '+65 ' + note.phone : (b0.phone || note.chat), chat: note.chat, key: k,
+        item: canon(it.item), qty: it.qty, bal: i === 0 ? note.bal : null, pay: note.bal == null ? '' : note.bal > 0 ? 'Deposit paid' : 'Paid in full',
+        note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
+      }));
+    }
+    const ex = excluded();
+    for (const [k, os] of Object.entries(byChat)) {
+      if (ex[k]) continue;
+      const doneAt = arch[k];
+      for (const o of os) out.push({ ...o, done: !!doneAt && doneAt >= o.at, doneAt });
+    }
+    return out;
+  }
+
+  /* ---------- CSV import (Sheet → Orders tab → download CSV) replaces the starting list ---------- */
+  function parseCSV(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim()));
+  }
+  const num = (s) => { const v = String(s || '').replace(/[$,\s]/g, ''); return v === '' || isNaN(+v) ? null : +v; };
+  function fromCSV(text) {
+    const rows = parseCSV(text.replace(/^\uFEFF/, ''));
+    const h = rows.shift().map(low);
+    const col = (n) => h.findIndex((x) => x.startsWith(n));
+    const c = { date: col('order date'), buyer: col('buyer'), phone: col('whatsapp'), item: col('item'), qty: col('qty'), paid: col('paid'), bal: col('balance'), pay: col('payment'), note: col('status') };
+    if (c.item < 0 || c.qty < 0) throw new Error('this is not the Orders tab (needs Item and Qty columns)');
+    const chats = Object.fromEntries(BASELINE.map((o) => [digits(o.phone), o.chat]));
+    return rows.filter((r) => (r[c.item] || '').trim()).map((r) => {
+      const phone = (r[c.phone] || '').replace(/^'/, '');
+      return { date: r[c.date] || '', buyer: r[c.buyer] || '', phone, chat: chats[digits(phone)] || phone, item: r[c.item].trim(), qty: num(r[c.qty]) || 1,
+        paid: num(r[c.paid]), bal: num(r[c.bal]), pay: r[c.pay] || '', note: r[c.note] || '' };
+    });
+  }
+
+  /* ---------- toast + styles ---------- */
+  function toast(msg, err) {
+    let t = document.getElementById(P + '-toast');
+    if (!t) { t = document.createElement('div'); t.id = P + '-toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.className = err ? 'err show' : 'show';
+    clearTimeout(t._h); t._h = setTimeout(() => (t.className = err ? 'err' : ''), err ? 4500 : 3000);
+  }
+  const css = document.createElement('style');
+  css.textContent = `
+  #${P}{position:fixed;top:64px;right:16px;z-index:2147483001;width:430px;max-width:calc(100vw - 100px);max-height:calc(100vh - 180px);display:flex;flex-direction:column;background:#fff;color:#111b21;border-radius:12px;box-shadow:0 10px 36px rgba(0,0,0,.25);font:13px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #${P} .hd{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #eef0f2}
+  #${P} .hd b{font-size:15px;flex:1}
+  #${P} button{font:inherit;cursor:pointer}
+  #${P} .ic{border:0;background:#f0f2f5;border-radius:8px;padding:4px 9px}
+  #${P} .ic:hover{background:#e2e6ea}
+  #${P} .tabs{display:flex;gap:4px;padding:8px 12px 0}
+  #${P} .tab{border:0;background:none;padding:5px 10px;border-radius:8px;font-weight:600;color:#667781}
+  #${P} .tab.on{background:#d9fdd3;color:#111b21}
+  #${P} .bar{padding:8px 12px}
+  #${P} .bar input{width:100%;box-sizing:border-box;border:1px solid #d1d7db;border-radius:8px;padding:6px 8px;font:inherit;outline:none}
+  #${P} .stats{display:flex;gap:6px;padding:0 12px 8px;flex-wrap:wrap}
+  #${P} .stat{background:#f7f8fa;border-radius:8px;padding:5px 9px;font-size:12px;color:#667781}
+  #${P} .stat b{color:#111b21;font-size:14px;margin-right:3px}
+  #${P} .bd{overflow:auto;padding:0 8px 10px}
+  #${P} .ih{display:flex;align-items:center;gap:8px;padding:8px;border-radius:9px;cursor:pointer}
+  #${P} .ih:hover{background:#f5f6f6}
+  #${P} .it.open>.ih{background:#f0f2f5}
+  #${P} .qty{min-width:34px;text-align:center;background:#00a884;color:#fff;border-radius:10px;padding:2px 6px;font-weight:700}
+  #${P} .done .qty{background:#d1d7db}
+  #${P} .nm{flex:1;min-width:0}
+  #${P} .nm small{display:block;color:#667781;font-size:11.5px}
+  #${P} .arw{color:#8696a0;font-size:11px}
+  #${P} .mg{font-size:11.5px;color:#8696a0;padding:2px 7px;border-radius:10px;opacity:0;white-space:nowrap}
+  #${P} .ih:hover .mg,#${P} .mg.on,#${P} .mg.tgt{opacity:1}
+  #${P} .mg:hover{background:#e9edef;color:#111b21}
+  #${P} .mg.tgt{background:#d9fdd3;color:#166534}
+  #${P} .mg.on{background:#fde2e2;color:#b91c1c}
+  #${P} .buyers{padding:2px 4px 6px 18px}
+  #${P} .exc{opacity:.35;cursor:pointer;margin-left:4px;font-size:12px}#${P} .exc:hover{opacity:1}
+  #${P} .b{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer}
+  #${P} .b:hover{background:#d9fdd3}
+  #${P} .b .w{flex:1;min-width:0}
+  #${P} .b .w small{display:block;color:#667781;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #${P} .pill{font-size:11px;font-weight:600;border-radius:9px;padding:1px 7px;white-space:nowrap}
+  #${P} .p-full{background:#dcfce7;color:#166534}#${P} .p-dep{background:#fef3c7;color:#92400e}#${P} .p-unk{background:#dbeafe;color:#1e40af}#${P} .p-done{background:#e5e7eb;color:#4b5563}
+  #${P} .new{font-size:10px;font-weight:700;color:#00a884;margin-left:4px}
+  #${P} .empty{color:#8696a0;text-align:center;padding:20px}
+  #${P} .set{padding:10px 12px;border-bottom:1px solid #eef0f2;background:#f7f8fa;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+  #${P} .set textarea{width:100%;box-sizing:border-box;height:120px;border:1px solid #d1d7db;border-radius:8px;padding:6px;font:12px ui-monospace,Consolas,monospace}
+  #${P} .ft{border-top:1px solid #eef0f2;padding:6px 12px;color:#8696a0;font-size:11.5px}
+  #${P}-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111b21;color:#fff;padding:8px 14px;border-radius:8px;font:13px -apple-system,Segoe UI,sans-serif;z-index:2147483646;opacity:0;transition:opacity .2s;pointer-events:none}
+  #${P}-toast.show{opacity:1}#${P}-toast.err{background:#c0392b}`;
+  document.head.appendChild(css);
+
+  /* ---------- panel ---------- */
+  const st = { open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '' };
+  const payClass = (o) => o.done ? 'p-done' : /full/i.test(o.pay) ? 'p-full' : /deposit/i.test(o.pay) ? 'p-dep' : 'p-unk';
+  const payShort = (o) => o.done ? 'Completed' : /full/i.test(o.pay) ? 'Paid' : /deposit/i.test(o.pay) ? 'Deposit' : o.pay ? 'Paid ?' : 'Check';
+
+  function buyerRow(o, showItem) {
+    const sub = [fmtDate(o.date), showItem ? o.item : '', o.bal ? 'bal ' + money(o.bal) : '', o.note && o.note !== 'Same order' ? o.note : ''].filter(Boolean).join(' · ');
+    return '<div class="b' + (o.done ? ' done' : '') + '" data-chat="' + esc(o.chat || o.phone) + '" data-phone="' + esc(o.phone) + '" title="Click to open this chat">' +
+      '<span class="qty">' + o.qty + '</span>' +
+      '<span class="w"><b>' + esc(o.buyer || o.phone) + '</b>' + (o.src === 'note' ? '<span class="new" title="From your order note">NOTE</span>' : o.src === 'ai' ? '<span class="new" title="From your AI agent\'s order confirmation">AI</span>' : '') +
+      ' <span style="color:#8696a0;font-size:11.5px">' + esc(o.phone) + '</span><small>' + esc(sub) + '</small></span>' +
+      '<span class="pill ' + payClass(o) + '">' + esc(payShort(o)) + '</span>' +
+      '<span class="exc" data-ex="' + esc(o.key) + '" data-title="' + esc(o.chat || o.phone) + '" title="Not an order – exclude this chat from the orders">🚫</span></div>';
+  }
+
+  function render() {
+    const all = allOrders(), active = all.filter((o) => !o.done);
+    hooks.changed();
+    let pn = document.getElementById(P);
+    if (!st.open) { if (pn) pn.remove(); return; }
+    const keep = pn && pn.querySelector('.bd') ? pn.querySelector('.bd').scrollTop : 0;
+    const hadFocus = pn && document.activeElement && pn.contains(document.activeElement) && document.activeElement.matches('.bar input');
+    if (!pn) { pn = document.createElement('div'); pn.id = P; document.body.appendChild(pn);
+      ['keydown', 'keyup', 'keypress', 'paste'].forEach((ev) => pn.addEventListener(ev, (e) => e.stopPropagation())); }
+
+    const q = low(st.q), qd = q.replace(/\D/g, '');
+    const match = (o) => !q || [o.item, o.buyer, o.phone, o.note].some((x) => low(x).includes(q)) || (qd.length >= 4 && digits(o.phone).includes(qd));
+    const list = (st.tab === 'done' ? all.filter((o) => o.done) : active).filter(match);
+
+    let body;
+    if (st.tab === 'items') {
+      const g = new Map();
+      for (const o of list) { if (!g.has(o.item)) g.set(o.item, []); g.get(o.item).push(o); }
+      body = [...g.entries()].map(([k, os]) => ({ k, os, qty: os.reduce((s, o) => s + (+o.qty || 0), 0) }))
+        .sort((a, b) => b.qty - a.qty || a.k.localeCompare(b.k)).map((x) => {
+          const ex = st.expanded.has(x.k) || (q && g.size <= 3);
+          const nb = new Set(x.os.map((o) => o.key)).size, dep = x.os.filter((o) => /deposit/i.test(o.pay)).length;
+          return '<div class="it' + (ex ? ' open' : '') + '"><div class="ih" data-g="' + esc(x.k) + '"><span class="qty">' + x.qty + '</span>' +
+            '<span class="nm">' + esc(x.k) + '<small>' + nb + ' buyer' + (nb > 1 ? 's' : '') + (dep ? ' · ' + dep + ' on deposit' : '') + '</small></span>' + (st.merge ? (st.merge === x.k ? '<span class="mg on" data-mg="">Cancel</span>' : '<span class="mg tgt">Merge here</span>') : '<span class="mg" data-mg="' + esc(x.k) + '" title="Same item under another name? Merge it into another item">⇄ Merge</span>') + '<span class="arw">' + (ex ? '▾' : '▸') + '</span></div>' +
+            (ex ? '<div class="buyers">' + x.os.slice().sort((a, b) => a.at - b.at).map((o) => buyerRow(o, false)).join('') + '</div>' : '') + '</div>';
+        }).join('') || '<div class="empty">No open orders' + (q ? ' match' : '') + '</div>';
+    } else {
+      body = list.slice().sort((a, b) => (st.tab === 'done' ? (b.doneAt || 0) - (a.doneAt || 0) : b.at - a.at)).map((o) => buyerRow(o, true)).join('') || '<div class="empty">Nothing here</div>';
+    }
+    const buyers = new Set(active.map((o) => o.key)).size, bal = active.reduce((s, o) => s + (+o.bal || 0), 0);
+    const listAt = lsGet(P + '-listAt', 0);
+
+    pn.innerHTML =
+      '<div class="hd"><b>📦 Orders</b><button class="ic" data-a="copy" title="Copy item totals (open orders) for your supplier order">📋 Copy totals</button><button class="ic" data-a="set" title="Settings">⚙</button><button class="ic" data-a="x" title="Close">✕</button></div>' +
+      (st.settings ? '<div class="set">' +
+        '<div><b>Scan all chats</b> opens each chat in your list (unread ones are skipped so they stay unread) and picks up order notes – use it for notes sent from your phone.</div>' +
+        '<div style="display:flex;gap:6px;align-items:center"><button class="ic" data-a="scan"' + (scanning ? ' disabled' : '') + '>🔄 Scan all chats</button><span class="prog">' + esc(st.progress) + '</span></div>' +
+        '<div><b>Item names</b> – a short name in your notes on the left, the summary name on the right (first match wins):</div>' +
+        '<textarea class="al">' + esc(aliasText()) + '</textarea>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="ic" data-a="saveal">Save names</button><button class="ic" data-a="imp">Import Sheet CSV…</button><button class="ic" data-a="rst">Reset notes & archive marks</button></div>' +
+        '<div><b>Excluded chats</b> – never counted as orders (🚫 on a buyer, or ⚙ on the bar in that chat):</div>' +
+        (Object.keys(excluded()).length ? Object.entries(excluded()).map(([k, t]) => '<div style="display:flex;gap:6px;align-items:center"><span style="flex:1">' + esc(t) + '</span><button class="ic" data-a="inc" data-k="' + esc(k) + '">Include again</button></div>').join('') : '<div style="color:#8696a0">None</div>') +
+        '</div>' : '') +
+      '<div class="tabs"><button class="tab' + (st.tab === 'items' ? ' on' : '') + '" data-tab="items">By item</button><button class="tab' + (st.tab === 'orders' ? ' on' : '') + '" data-tab="orders">Open orders</button><button class="tab' + (st.tab === 'done' ? ' on' : '') + '" data-tab="done">Completed</button></div>' +
+      '<div class="bar"><input placeholder="Search item, buyer or number…" value="' + esc(st.q) + '"></div>' +
+      '<div class="stats"><span class="stat"><b>' + active.reduce((s, o) => s + (+o.qty || 0), 0) + '</b>items open</span><span class="stat"><b>' + buyers + '</b>buyers</span><span class="stat"><b>' + money(bal) + '</b>balances due</span></div>' +
+      '<div class="bd">' + body + '</div>' +
+      '<div class="ft">Click a buyer to open the chat · archive a chat = order completed' + (listAt ? ' · list checked ' + new Date(listAt).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') + '</div>';
+
+    const inp = pn.querySelector('.bar input');
+    inp.oninput = () => { st.q = inp.value; const pos = inp.selectionStart; render(); const n = document.querySelector('#' + P + ' .bar input'); n.focus(); n.setSelectionRange(pos, pos); };
+    if (hadFocus) inp.focus();
+    pn.querySelector('.bd').scrollTop = keep;
+    pn.onclick = (e) => {
+      const t = e.target;
+      const a = t.closest('[data-a]');
+      if (a) {
+        const act = a.dataset.a;
+        if (act === 'x') { st.open = false; render(); }
+        else if (act === 'set') { st.settings = !st.settings; render(); }
+        else if (act === 'copy') {
+          const m = new Map(); for (const o of allOrders()) if (!o.done) m.set(o.item, (m.get(o.item) || 0) + (+o.qty || 0));
+          const txt = [...m].sort((x, y) => y[1] - x[1]).map(([k, v]) => k + ' x' + v).join('\n');
+          navigator.clipboard.writeText(txt).then(() => toast('✓ Copied ' + m.size + ' items'), () => toast('Copy blocked by the browser', true));
+        }
+        else if (act === 'scan') scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; });
+        else if (act === 'inc') { setExcluded(a.dataset.k, '', false); render(); toast('✓ Included again'); }
+        else if (act === 'saveal') { lsSet(P + '-aliases', pn.querySelector('.al').value); render(); toast('✓ Item names saved'); }
+        else if (act === 'imp') {
+          const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.csv,text/csv';
+          fi.onchange = async () => { try { const l = fromCSV(await fi.files[0].text()); lsSet(P + '-baseline', l); render(); toast('✓ Imported ' + l.length + ' order lines'); } catch (err) { toast('Import failed: ' + err.message, true); } };
+          fi.click();
+        } else if (act === 'rst') {
+          if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Click again to reset'; return; }
+          localStorage.removeItem(P + '-notes'); localStorage.removeItem(P + '-archived'); render(); toast('Reset to the starting list');
+        }
+        return;
+      }
+      const tab = t.closest('[data-tab]'); if (tab) { st.tab = tab.dataset.tab; render(); return; }
+      const mg = t.closest('[data-mg]');
+      if (mg) { st.merge = mg.dataset.mg || ''; render(); if (st.merge) toast('Now click the item to merge "' + st.merge + '" into'); return; }
+      const g0 = t.closest('[data-g]');
+      if (g0 && st.merge && g0.dataset.g !== st.merge) {
+        const from = st.merge, to = g0.dataset.g; st.merge = '';
+        lsSet(P + '-aliases', low(from) + ' = ' + to + '\n' + aliasText());
+        render(); toast('✓ "' + from + '" now counts as "' + to + '" (undo in ⚙ → Item names)'); return;
+      }
+      const g = t.closest('[data-g]'); if (g) { const k = g.dataset.g; st.expanded.has(k) ? st.expanded.delete(k) : st.expanded.add(k); render(); return; }
+      const x = t.closest('[data-ex]');
+      if (x) { setExcluded(x.dataset.ex, x.dataset.title, true); render(); toast('🚫 ' + x.dataset.title + ' excluded – undo in Orders ⚙'); return; }
+      const b = t.closest('.b[data-chat]'); if (b) openChatByTitle(b.dataset.chat, b.dataset.phone);
+    };
+  }
+
+  document.addEventListener('mousedown', (e) => { if (st.open && !e.target.closest('#' + P) && !e.target.closest('#imb-bar') && !e.target.closest('#imb-orders-mini')) { st.open = false; render(); } }, true);
+  async function toggle(filter) {
+    st.open = filter != null ? true : !st.open; if (filter != null) { st.q = filter; st.tab = 'orders'; }
+    render();
+    if (st.open && Date.now() - lsGet(P + '-listAt', 0) > 60e3) { await readChatList(); render(); }
+  }
+  setInterval(() => { try { if (!scanning) scanOpenChat(); } catch (e) { console.log('[' + P + ']', e); } }, 3000);
+  // Completed orders drop off by themselves: every ~3 min, when you've been idle for 20s and aren't using the chat list,
+  // the chat list is read quietly (it scrolls back to where it was) and archived chats are marked completed.
+  let lastInput = Date.now(), overList = false;
+  for (const ev of ['mousedown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => { lastInput = Date.now(); }, true);
+  document.addEventListener('mouseover', (e) => { overList = !!(e.target.closest && e.target.closest('#pane-side')); }, true);
+  setInterval(async () => {
+    if (scanning || listing || document.hidden) return;
+    const due = Date.now() - lsGet(P + '-listAt', 0) > (st.open ? 60e3 : 3 * 60e3);
+    if (!due || Date.now() - lastInput < 20e3 || overList) return;
+    if (await readChatList()) { render(); hooks.changed(); }
+  }, 30e3);
+  hooks.scanAll = () => { st.open = true; st.settings = true; render(); scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; }); };
+  hooks.orderSettings = () => { st.open = true; st.settings = true; render(); };
+  hooks.chatTitle = () => openChatTitle() || '';
+  hooks.isExcluded = (t) => !!excluded()[chatKey(t)];
+  hooks.setExcluded = (t, on) => { setExcluded(chatKey(t), t, on); render(); };
+  return { allOrders, toggle, render, chatKey, openChatTitle, money, isOpen: () => st.open, isExcluded: (t) => !!excluded()[chatKey(t)], setExcluded: (t, on) => { setExcluded(chatKey(t), t, on); render(); } };
+  })();
+
+  /* ================= THE BAR (one slim toolbar above the message box) ================= */
+  const B = 'imb';
+  const lsG = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const escB = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pins = () => lsG(B + '-pins', ['pay', 'sp']);
+  const replies = () => { const d = QR.getData(); return [...d.pills.map((r) => ({ ...r, sec: 'Buttons' })), ...d.faqs.map((r) => ({ ...r, sec: 'Answers' }))]; };
+  const byKey = (k) => { k = String(k || '').toLowerCase(); const rs = replies(); return rs.find((r) => String(r.key).toLowerCase() === k) || rs.find((r) => String(r.key).toLowerCase().startsWith(k)) || null; };
+  const findComposer = () => document.querySelector('#main footer div[contenteditable="true"]');
+  const findFooterBox = () => document.querySelector('#main footer [role="textbox"]') || document.querySelector('#main footer');   // also when your AI agent has the chat
+
+  const bcss = document.createElement('style');
+  bcss.textContent = `
+  #${B}-bar{position:fixed;z-index:900;display:none;align-items:center;gap:5px;background:#fff;border:1px solid #e9edef;border-radius:12px;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.08);font:12px/1.3 -apple-system,Segoe UI,Roboto,sans-serif}
+  #${B}-bar button{font:inherit;cursor:pointer;border:0;border-radius:9px;padding:4px 10px;font-weight:700;white-space:nowrap}
+  #${B}-bar .rep{background:#111b21;color:#fff}
+  #${B}-bar .pin:hover,#${B}-bar .rep:hover{filter:brightness(.92)}
+  #${B}-bar .sp{width:1px;height:16px;background:#e9edef;margin:0 2px}
+  #${B}-bar .chip{background:#fef3c7;color:#92400e;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+  #${B}-bar .chip.paid{background:#dcfce7;color:#166534}
+  #${B}-bar .ord,#${B}-bar .gear{background:none;color:#54656f}
+  #${B}-bar .ord:hover,#${B}-bar .gear:hover{background:#f0f2f5}
+  #${B}-menu,#${B}-slash{position:fixed;z-index:1000;background:#fff;border:1px solid #e9edef;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.16);font:12.5px/1.35 -apple-system,Segoe UI,Roboto,sans-serif;color:#111b21;overflow:hidden}
+  #${B}-menu{width:330px;max-height:min(440px,calc(100vh - 200px));display:flex;flex-direction:column}
+  #${B}-menu input{margin:8px;border:1px solid #d1d7db;border-radius:8px;padding:6px 8px;font:inherit;outline:none}
+  #${B}-menu .lst{overflow:auto;padding:0 6px 6px}
+  #${B}-menu .sec{color:#8696a0;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:8px 6px 3px}
+  #${B}-menu .it,#${B}-slash .it{display:flex;gap:6px;align-items:center;padding:6px;border-radius:7px;cursor:pointer}
+  #${B}-menu .it:hover,#${B}-menu .it.on,#${B}-slash .it:hover,#${B}-slash .it.on{background:#d9fdd3}
+  #${B}-menu .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #${B}-menu .k,#${B}-slash .k{color:#00a884;font-weight:700;font-size:11px}
+  #${B}-menu .ft{border-top:1px solid #f0f2f5;color:#8696a0;font-size:11px;padding:5px 10px}
+  #${B}-slash{min-width:240px;max-width:360px;padding:4px}
+  #${B}-orders-mini{position:fixed;bottom:16px;left:76px;z-index:2147482999;border:0;border-radius:16px;padding:6px 12px;background:#111b21;color:#fff;font:600 12.5px -apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);display:none}`;
+  document.head.appendChild(bcss);
+
+  let menuOpen = false, menuSel = 0, slashSel = 0, sig = '';
+  const openItems = () => ORD.allOrders().filter((o) => !o.done).reduce((s, o) => s + (+o.qty || 0), 0);
+  function chatOrder() {
+    const title = ORD.openChatTitle(); if (!title) return null;
+    const k = ORD.chatKey(title);
+    const os = ORD.allOrders().filter((o) => !o.done && o.key === k);
+    if (!os.length) return null;
+    const short = (s) => String(s).replace(/\s+(Keychain|Plush|Model|PS5 empty box \+ poster)$/i, '').replace(/^Blind Box Pikachu Christmas /i, 'Blind Box ');
+    const bal = os.reduce((s, o) => s + (+o.bal || 0), 0);
+    return { title, text: os.map((o) => short(o.item) + ' x' + o.qty).join(', ') + (bal ? ' · Bal ' + ORD.money(bal) : ' · Paid'), paid: !bal };
+  }
+
+  function ensure() {
+    let bar = document.getElementById(B + '-bar');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = B + '-bar'; document.body.appendChild(bar);
+      bar.addEventListener('click', (e) => {
+        const t = e.target.closest('button'); if (!t) return;
+        if (t.classList.contains('rep')) { menuOpen = !menuOpen; menuSel = 0; drawMenu(); }
+        else if (t.classList.contains('pin')) { const r = byKey(t.dataset.k); if (r) QR.send(r); }
+        else if (t.classList.contains('chip')) ORD.toggle(t.dataset.q);
+        else if (t.classList.contains('ord')) ORD.toggle();
+        else if (t.classList.contains('gear')) QR.openSettings();
+      });
+    }
+    let mini = document.getElementById(B + '-orders-mini');
+    if (!mini) { mini = document.createElement('button'); mini.id = B + '-orders-mini'; mini.onclick = () => ORD.toggle(); document.body.appendChild(mini); }
+    return { bar, mini };
+  }
+
+  // Hide the bar only while one of WhatsApp's pop-up menus actually overlaps it. (Some chats always contain a listbox or
+  // dialog somewhere on the page – a pinned-message strip, AI suggestions – and those must not hide the bar.)
+  const waPopupOpen = (bar) => {
+    const br = bar.getBoundingClientRect(); if (!br.width) return false;
+    return [...document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [data-animate-dropdown-item], [data-animate-modal-popup]')].some((el) => {
+      if (el.closest('#' + B + '-bar, #' + B + '-menu, #' + B + '-slash, #wqr-modal, #wor, #pane-side') || el.contains(bar)) return false;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false;
+      if (r.width > window.innerWidth * 0.6 && r.height > window.innerHeight * 0.6) return false;      // a whole-page container, not a menu
+      return r.left < br.right && r.right > br.left && r.top < br.bottom + 4 && r.bottom > br.top - 4;
+    });
+  };
+  function drawBar(force) {
+    const { bar, mini } = ensure();
+    const c = findFooterBox();
+    const n = openItems(), co = c ? chatOrder() : null;
+    mini.style.display = c ? 'none' : 'block'; mini.textContent = '📦 Orders · ' + n;
+    if (!c) { bar.style.display = 'none'; makeRoom(bar); return; }
+    const s = [n, co && co.text, pins().join(), menuOpen].join('|');
+    if (force || s !== sig) {
+      sig = s;
+      const pinHtml = pins().map(byKey).filter(Boolean).map((r) => '<button class="pin" data-k="' + escB(r.key) + '" style="background:' + escB(r.color || '#f0f2f5') + ';color:' + escB(r.textColor || '#111b21') + '" title="' + escB(String(r.text).slice(0, 200)) + '">' + escB(r.label) + '</button>').join('');
+      bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' + pinHtml + '<span class="sp"></span>' +
+        (co ? '<button class="chip' + (co.paid ? ' paid' : '') + '" data-q="' + escB(co.title) + '" title="This chat\'s open order – click to see it">📦 ' + escB(co.text) + '</button>' : '') +
+        '<button class="ord" title="All orders">📦 ' + n + '</button><button class="gear" title="Reply settings">⚙</button>';
+    }
+    const r = (c.closest('footer') || c).getBoundingClientRect();
+    bar.style.display = 'flex';
+    bar.style.visibility = waPopupOpen(bar) ? 'hidden' : 'visible';      // keeps its room in the chat, just not drawn over the pop-up
+    bar.style.right = 'auto';
+    bar.style.left = Math.round(r.left + 8) + 'px';
+    bar.style.bottom = Math.round(window.innerHeight - r.top + 6) + 'px';
+    bar.style.maxWidth = Math.round(r.width - 16) + 'px';
+    makeRoom(bar);
+    const m = document.getElementById(B + '-menu'); if (m) { const br = bar.getBoundingClientRect(); m.style.right = 'auto'; m.style.left = br.left + 'px'; m.style.bottom = Math.round(window.innerHeight - br.top + 6) + 'px'; }
+  }
+
+  /* Make room for the bar: pad the bottom of the message list by the bar's height, so the newest message
+   * sits above the bar instead of under it. The list's own padding is restored when the bar hides. */
+  let scroller = null;
+  function messageList() {
+    if (scroller && scroller.isConnected && document.querySelector('#main') && document.querySelector('#main').contains(scroller)) return scroller;
+    const main = document.querySelector('#main'); if (!main) return (scroller = null);
+    scroller = [...main.querySelectorAll('div')].filter((d) => /(auto|scroll)/.test(getComputedStyle(d).overflowY) && d.clientHeight > 120 && !d.closest('footer'))
+      .sort((a, b) => b.clientHeight - a.clientHeight)[0] || null;
+    if (scroller && scroller.dataset.imbPad0 == null) scroller.dataset.imbPad0 = scroller.style.paddingBottom || '';
+    return scroller;
+  }
+  function makeRoom(barEl) {
+    const sc = messageList(); if (!sc) return;
+    const shown = barEl && barEl.style.display !== 'none';
+    const want = shown ? Math.round(barEl.getBoundingClientRect().height + 12) + 'px' : sc.dataset.imbPad0;
+    if (sc.style.paddingBottom === want) return;
+    const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+    sc.style.paddingBottom = want;
+    if (atBottom) sc.scrollTop = sc.scrollHeight;          // keep following the newest message
+  }
+
+  function drawMenu() {
+    let m = document.getElementById(B + '-menu');
+    if (!menuOpen) { if (m) m.remove(); drawBar(true); return; }
+    if (!m) {
+      m = document.createElement('div'); m.id = B + '-menu';
+      m.innerHTML = '<input placeholder="Search replies…"><div class="lst"></div><div class="ft">Click = send · or type /shortcut + Enter in the message box</div>';
+      document.body.appendChild(m);
+      ['keydown', 'keyup', 'keypress', 'paste'].forEach((ev) => m.addEventListener(ev, (e) => e.stopPropagation()));
+      const inp = m.querySelector('input');
+      inp.oninput = () => { menuSel = 0; paint(); };
+      inp.onkeydown = (e) => {
+        const its = m.querySelectorAll('.it');
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); menuSel = (menuSel + (e.key === 'ArrowDown' ? 1 : -1) + its.length) % Math.max(1, its.length); paint(); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (its[menuSel]) its[menuSel].click(); }
+        else if (e.key === 'Escape') { menuOpen = false; drawMenu(); }
+      };
+      m.querySelector('.lst').onclick = (e) => { const it = e.target.closest('.it'); if (!it) return; const r = replies()[+it.dataset.i]; menuOpen = false; drawMenu(); if (r) QR.send(r); };
+      setTimeout(() => inp.focus(), 0);
+    }
+    function paint() {
+      const q = m.querySelector('input').value.toLowerCase().replace(/^\//, ''), all = replies();
+      const hit = (r) => !q || r.label.toLowerCase().includes(q) || String(r.key).toLowerCase().startsWith(q) || String(r.text).toLowerCase().includes(q);
+      let html = '', n = 0;
+      for (const sec of ['Buttons', 'Answers']) {
+        const rows = all.map((r, i) => [r, i]).filter(([r]) => r.sec === sec && hit(r)); if (!rows.length) continue;
+        html += '<div class="sec">' + sec + '</div>' + rows.map(([r, i]) => '<div class="it' + (n++ === menuSel ? ' on' : '') + '" data-i="' + i + '" title="' + escB(String(r.text).slice(0, 300)) + '"><span class="l">' + escB(r.label) + ((r.files || []).length ? ' 🖼' : '') + '</span>' + (r.key ? '<span class="k">/' + escB(r.key) + '</span>' : '') + '</div>').join('');
+      }
+      m.querySelector('.lst').innerHTML = html || '<div class="sec">No match</div>';
+    }
+    paint(); drawBar(true);
+  }
+  document.addEventListener('mousedown', (e) => { if (menuOpen && !e.target.closest('#' + B + '-menu') && !e.target.closest('#' + B + '-bar')) { menuOpen = false; drawMenu(); } }, true);
+
+  /* ---- /shortcut + Enter in the message box ---- */
+  const slashText = () => { const c = findComposer(); const t = c ? (c.innerText || c.textContent || '').trim() : ''; return /^\/[\w-]*$/.test(t) ? t.slice(1).toLowerCase() : null; };
+  const slashMatches = (q) => replies().filter((r) => r.key && String(r.key).toLowerCase().startsWith(q)).slice(0, 8);
+  function drawSlash() {
+    let box = document.getElementById(B + '-slash');
+    const q = slashText(), list = q == null ? [] : slashMatches(q);
+    if (!list.length) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = B + '-slash'; document.body.appendChild(box); }
+    slashSel = Math.min(slashSel, list.length - 1);
+    box.innerHTML = list.map((r, i) => '<div class="it' + (i === slashSel ? ' on' : '') + '" data-k="' + escB(r.key) + '"><span class="k">/' + escB(r.key) + '</span> ' + escB(r.label) + '</div>').join('');
+    box.onmousedown = (e) => { const it = e.target.closest('.it'); if (it) { e.preventDefault(); runSlash(it.dataset.k); } };
+    const c = findComposer(); if (!c) { box.remove(); return; }
+    const cr = c.getBoundingClientRect(), bar = document.getElementById(B + '-bar');
+    const top = bar && bar.style.display !== 'none' ? bar.getBoundingClientRect().top : cr.top;
+    box.style.left = cr.left + 'px'; box.style.bottom = Math.round(window.innerHeight - top + 6) + 'px';
+  }
+  function runSlash(key) {
+    const r = byKey(key), c = findComposer(); if (!r || !c) return;
+    c.focus();
+    const rg = document.createRange(); rg.selectNodeContents(c); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+    c.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));   // WhatsApp's editor ignores execCommand
+    const box = document.getElementById(B + '-slash'); if (box) box.remove();
+    setTimeout(() => QR.send(r), 150);
+  }
+  document.addEventListener('keydown', (e) => {
+    const c = findComposer(); if (!c || !c.contains(e.target)) return;
+    const q = slashText(); if (q == null) return;
+    const list = slashMatches(q); if (!list.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); slashSel = (slashSel + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; drawSlash(); }
+    else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); runSlash(list[Math.min(slashSel, list.length - 1)].key); }
+    else if (e.key === 'Escape') { const box = document.getElementById(B + '-slash'); if (box) box.remove(); }
+  }, true);
+  document.addEventListener('input', (e) => { const c = findComposer(); if (c && c.contains(e.target)) { slashSel = 0; setTimeout(drawSlash, 0); } }, true);
+
+  document.addEventListener('click', () => { setTimeout(() => drawBar(false), 60); setTimeout(() => drawBar(false), 300); }, true);
+  hooks.changed = () => drawBar(true);
+  drawBar(true);
+  setInterval(() => { try { drawBar(false); } catch (e) { console.log('[imb]', e); } }, 700);
+  window.addEventListener('resize', () => drawBar(true));
+
+})();
