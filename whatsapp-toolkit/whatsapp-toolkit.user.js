@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:25');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -998,7 +998,9 @@
   #${B}-menu .k,#${B}-slash .k{color:#00a884;font-weight:700;font-size:11px}
   #${B}-menu .ft{border-top:1px solid #f0f2f5;color:#8696a0;font-size:11px;padding:5px 10px}
   #${B}-slash{min-width:240px;max-width:360px;padding:4px}
-  #${B}-orders-mini{position:fixed;bottom:16px;left:76px;z-index:2147482999;border:0;border-radius:16px;padding:6px 12px;background:#111b21;color:#fff;font:600 12.5px -apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);display:none}`;
+  #${B}-orders-mini{position:fixed;bottom:16px;left:76px;z-index:900;border:0;border-radius:16px;padding:6px 12px;background:#111b21;color:#fff;font:600 12.5px -apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);display:none;white-space:nowrap}
+  #${B}-orders-mini.top{bottom:auto;box-shadow:none;background:#f0f2f5;color:#111b21;padding:5px 12px;font-size:13px}
+  #${B}-orders-mini.top:hover{background:#e3e6e8}`;
   document.head.appendChild(bcss);
 
   let menuOpen = false, menuSel = 0, slashSel = 0, sig = '';
@@ -1043,11 +1045,32 @@
       return r.left < br.right && r.right > br.left && r.top < br.bottom + 4 && r.bottom > br.top - 4;
     });
   };
+  let titleEl = null, titleTry = 0;
+  function findTitle() {
+    if (titleEl && titleEl.isConnected && titleEl.getBoundingClientRect().width) return titleEl;
+    if (Date.now() - titleTry < 3000) return null; titleTry = Date.now();      // look again at most every 3s
+    const pane = document.querySelector('#pane-side'); if (!pane) return (titleEl = null);
+    const pr = pane.getBoundingClientRect();
+    titleEl = [...document.querySelectorAll('h1, h2, header span, header div, div[role="heading"], span')]
+      .find((el) => /^WhatsApp( Business)?$/.test((el.textContent || '').trim()) && !el.querySelector('h1, h2, span, div') && (() => {
+        const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= pr.left - 60 && r.right <= pr.right && r.bottom <= pr.top + 10; })()) || null;
+    return titleEl;
+  }
+  const waPopupOpenAt = (el) => waPopupOpen(el);
   function drawBar(force) {
     const { bar, mini } = ensure();
     const c = findFooterBox();
     const n = openItems(), co = c ? chatOrder() : null;
-    mini.style.display = c ? 'none' : 'block'; mini.textContent = '📦 Orders · ' + n;
+    mini.textContent = '📦 Orders · ' + n;
+    // Sits beside the "WhatsApp" title at the top of the chat list (falls back to bottom-left if the title can't be found)
+    const ttl = findTitle();
+    if (ttl) {
+      const r = ttl.getBoundingClientRect();
+      mini.classList.add('top'); mini.style.display = 'block';
+      mini.style.left = Math.round(r.right + 14) + 'px';
+      mini.style.top = Math.round(r.top + r.height / 2 - mini.offsetHeight / 2) + 'px';
+      mini.style.visibility = waPopupOpenAt(mini) ? 'hidden' : 'visible';
+    } else { mini.classList.remove('top'); mini.style.top = ''; mini.style.left = ''; mini.style.display = c ? 'none' : 'block'; }
     if (!c) { bar.style.display = 'none'; makeRoom(bar); return; }
     const s = [n, co && co.text, pins().join(), menuOpen].join('|');
     if (force || s !== sig) {
