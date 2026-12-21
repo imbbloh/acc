@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:36');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:40');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -1067,7 +1067,7 @@
     const c = findFooterBox();
     const n = openItems(), co = c ? chatOrder() : null;
     mini.textContent = '📦 Orders · ' + n;
-    // Sits beside the "WhatsApp" title at the top of the chat list (falls back to bottom-left if the title can't be found)
+    // Sits beside the "WhatsApp" title at the top of the chat list
     const ttl = findTitle();
     if (ttl) {
       const r = ttl.getBoundingClientRect();
@@ -1075,7 +1075,7 @@
       mini.style.left = Math.round(r.right + 14) + 'px';
       mini.style.top = Math.round(r.top + r.height / 2 - mini.offsetHeight / 2) + 'px';
       mini.style.visibility = waPopupOpenAt(mini) ? 'hidden' : 'visible';
-    } else { mini.classList.remove('top'); mini.style.top = ''; mini.style.left = ''; mini.style.display = c ? 'none' : 'block'; }
+    } else mini.style.display = 'none';      // no bottom-left button: it only shows beside the title (hidden while WhatsApp is still loading)
     if (!c) { bar.style.display = 'none'; makeRoom(bar); return; }
     const s = [n, co && co.text, pins().join(), menuOpen].join('|');
     if (force || s !== sig) {
