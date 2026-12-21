@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 21:25');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 21:35');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-archived', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -517,7 +517,7 @@
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
       '<label>Sync between devices</label>' + (SYNC.on()
-        ? (() => { const x = SYNC.status(); return '<div class="hint">On · ' + (x.err ? '<span style="color:#c0392b">' + esc(x.err) + '</span>' : x.at ? 'last synced ' + new Date(x.at).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : 'not synced yet') + '. Excluded chats, item names, pinned replies, replies, orders and completed marks are shared; photos stay on each device.</div>' +
+        ? (() => { const x = SYNC.status(); return '<div class="hint">On · ' + (x.err ? '<span style="color:#c0392b">' + esc(x.err) + '</span>' : x.at ? 'last synced ' + new Date(x.at).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : 'not synced yet') + '. Excluded chats, item names, pinned replies, replies and orders are shared; photos stay on each device.</div>' +
             '<div class="row"><button class="snow">Sync now</button><button class="soff">Turn off on this device</button></div>'; })()
         : '<div class="hint">Share excluded chats, item names, pinned replies, replies and orders between your PC and iPad through a private GitHub Gist. Create a token with only the <b>gist</b> permission (<a href="https://github.com/settings/tokens/new?scopes=gist&description=WhatsApp%20Toolkit%20sync" target="_blank">create token</a>), then paste the same token on each device.</div>' +
           '<div class="row"><input type="password" class="stok" placeholder="Paste GitHub token" style="flex:1"><button class="son primary">Turn on</button></div>') +
@@ -810,11 +810,10 @@
     // A chat counts as archived only when it's missing from your list on two checks at least 2 minutes apart.
     const miss = lsGet(P + '-missing', {});
     for (const k of new Set([...baseline().map((o) => chatKey(o.chat || o.phone)), ...Object.keys(notes())])) {
-      if (seen[k]) { delete miss[k]; continue; }
+      if (seen[k]) { delete miss[k]; delete arch[k]; continue; }      // still in your chat list → not completed (also undoes a wrong mark)
       if (!miss[k]) { miss[k] = now; continue; }                       // first time missing: wait for the next check
       if (now - miss[k] < 2 * 60e3) continue;
-      if (!arch[k]) arch[k] = now;             // stays completed even if a new message brings the chat back – until a newer order note
-      else if (notes()[k] && notes()[k].at > arch[k]) arch[k] = now;   // a new order in it was archived again
+      if (!arch[k]) arch[k] = now;             // archived → completed
     }
     lsSet(P + '-missing', miss);
     lsSet(P + '-archived', arch);
@@ -1144,14 +1143,14 @@
   setInterval(() => { try { if (!scanning) scanOpenChat(); } catch (e) { console.log('[' + P + ']', e); } }, 3000);
   // Completed orders drop off by themselves: every ~10 min, when you've been idle for 20s and aren't using the chat list,
   // the chat list is read quietly (it scrolls back to where it was) and archived chats are marked completed.
-  let lastInput = Date.now(), overList = false;
+  let lastInput = Date.now(), overList = false, checkedOnce = false;
   for (const ev of ['mousedown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => { lastInput = Date.now(); }, true);
   document.addEventListener('mouseover', (e) => { overList = !!(e.target.closest && e.target.closest('#pane-side')); }, true);
   setInterval(async () => {
     if (scanning || listing || document.hidden) return;
-    const due = Date.now() - lsGet(P + '-listAt', 0) > 10 * 60e3;
+    const due = !checkedOnce || Date.now() - lsGet(P + '-listAt', 0) > 10 * 60e3;      // once soon after WhatsApp opens, then every 10 min
     if (!due || Date.now() - lastInput < 20e3 || overList) return;
-    if (await readChatList()) { render(); hooks.changed(); }
+    if (await readChatList()) { checkedOnce = true; render(); hooks.changed(); }
   }, 30e3);
   hooks.scanAll = () => { st.open = true; st.settings = true; render(); scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; }); };
   hooks.orderSettings = () => { st.open = true; st.settings = true; render(); };
