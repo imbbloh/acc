@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:55');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 18:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -665,8 +665,10 @@
     listing = true;
     const top = pane.scrollTop, seen = {};
     try {
-      for (let y = 0; y <= pane.scrollHeight; y += 350) {
-        pane.scrollTop = y; await sleep(250);
+      // small steps and a longer wait: WhatsApp only draws the rows on screen, and a row it hasn't drawn yet
+      // must not look like an archived chat
+      for (let y = 0; y <= pane.scrollHeight + 250; y += 250) {
+        pane.scrollTop = y; await sleep(400);
         for (const r of pane.querySelectorAll('[role="listitem"], [role="row"]')) {
           const sp = r.querySelector('span[title]'); const title = sp && sp.getAttribute('title'); if (!title) continue;
           seen[chatKey(title)] = { title, unread: /unread message/i.test(String(r.innerText || r.textContent || '').split('\n')[0]) };
@@ -679,10 +681,18 @@
     lastList = seen;
     // a chat with orders that's no longer in the list has been archived → those orders are completed
     const arch = archivedAt(), now = Date.now();
+    // One-time repair: an earlier version could miss rows and mark chats that are still in your list as completed.
+    if (!lsGet(P + '-archFix1', false)) { for (const k of Object.keys(arch)) if (seen[k]) delete arch[k]; lsSet(P + '-archFix1', true); }
+    // A chat counts as archived only when it's missing from your list on two checks at least 2 minutes apart.
+    const miss = lsGet(P + '-missing', {});
     for (const k of new Set([...baseline().map((o) => chatKey(o.chat || o.phone)), ...Object.keys(notes())])) {
-      if (!seen[k] && !arch[k]) arch[k] = now;             // stays completed even if a new message brings the chat back – until a newer order note
-      if (!seen[k] && arch[k] && notes()[k] && notes()[k].at > arch[k]) arch[k] = now;   // a new order in it was archived again
+      if (seen[k]) { delete miss[k]; continue; }
+      if (!miss[k]) { miss[k] = now; continue; }                       // first time missing: wait for the next check
+      if (now - miss[k] < 2 * 60e3) continue;
+      if (!arch[k]) arch[k] = now;             // stays completed even if a new message brings the chat back – until a newer order note
+      else if (notes()[k] && notes()[k].at > arch[k]) arch[k] = now;   // a new order in it was archived again
     }
+    lsSet(P + '-missing', miss);
     lsSet(P + '-archived', arch);
     lsSet(P + '-listAt', now);
     return seen;
