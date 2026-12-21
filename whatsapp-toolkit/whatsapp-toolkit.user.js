@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:50');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -1069,9 +1069,9 @@
     mini.textContent = '📦 ' + n; mini.title = n + ' open order' + (n === 1 ? '' : 's') + ' – click for the overview';
     // Sits beside the "WhatsApp" title at the top of the chat list
     const ttl = findTitle();
-    if (ttl) {
+    if (ttl && !c) {
       const r = ttl.getBoundingClientRect();
-      mini.classList.add('top'); mini.style.display = 'block';
+      mini.classList.add('top'); mini.style.display = c ? 'none' : 'block';      // with a chat open, the bar's 📦 count is enough
       mini.style.left = Math.round(r.right + 14) + 'px';
       mini.style.top = Math.round(r.top + r.height / 2 - mini.offsetHeight / 2) + 'px';
       mini.style.visibility = waPopupOpenAt(mini) ? 'hidden' : 'visible';
