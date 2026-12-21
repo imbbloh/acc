@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:10');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:15');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -533,6 +533,9 @@
       const nm = l.match(/^(?:full\s*)?name\s*[:\-–]\s*(.+)$/i); if (nm) { name = name || nm[1].trim(); continue; }
       const ph = l.match(PHONE);
       if (ph) { phone = phone || ph[1] + ' ' + ph[2]; const rest = l.replace(ph[0], '').replace(/^(contact|number|no\.?|phone|hp|mobile|tel)\s*(number|no\.?)?\s*[:\-–]?\s*/i, '').replace(/^[\s:\-–]+|[\s:\-–]+$/g, '').trim(); if (rest && !name && !/\d/.test(rest) && rest.length < 40) name = rest; continue; }
+      // an item name on its own line, no "x2" ("Christmas Tree", "Porygon", …) = 1 of it. Only names you've listed count,
+      // and only lines without digits, so addresses and names aren't taken as items.
+      if (!/\d/.test(l) && l.length <= 40 && !/:/.test(l)) { const known = aliasOf(l); if (known) { items.push({ item: known, qty: 1 }); continue; } }
     }
     if (bal == null && !(items.length && phone)) return null;     // not an order note: needs "Bal …", or items + a number
     if (!items.length) {                                           // "Fatcat / Name / Bal $20": the first line is the item
@@ -541,7 +544,7 @@
       if (!known || PHONE.test(first) || BAL.test(first) || first.length > 60) return null;
       items.push({ item: known, qty: 1 });
     }
-    if (!name) { const cand = lines.find((l) => !BAL.test(l) && !PHONE.test(l) && !/[x×]\s*\d{1,3}$/i.test(l) && !/\d{3,}/.test(l) && l !== lines[0] && l.length < 40 && !/:/.test(l)); name = cand || ''; }
+    if (!name) { const cand = lines.find((l) => !BAL.test(l) && !PHONE.test(l) && !aliasOf(l) && !/[x×]\s*\d{1,3}$/i.test(l) && !/\d{3,}/.test(l) && l !== lines[0] && l.length < 40 && !/:/.test(l)); name = cand || ''; }
     return { items, name, phone, bal };
   }
 
