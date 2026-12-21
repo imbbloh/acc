@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:20');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:25');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -465,6 +465,7 @@
     'exceed = EXCEED Model Trinity RX-78-2',
     'trinity = EXCEED Model Trinity RX-78-2',
     'fenrir = In ERA+ RMD 1/72 Fenrir',
+    'nemesis = Nemesis PO',
     'fat cat = Fat Cat 1/100 MG AZU RX-78-2',
     'fatcat = Fat Cat 1/100 MG AZU RX-78-2',
     'gta = GTA 6 PS5 empty box + poster',
@@ -528,8 +529,9 @@
     for (const l of lines) {
       const b = l.match(BAL);
       if (b) { const ns = (b[1].match(/\d+(?:\.\d+)?/g) || []).map(Number); bal = ns.reduce((s, x) => s + x, 0); continue; }
-      const it = l.match(/^(.{2,60}?)\s*[x×]\s*(\d{1,3})$/i);
-      if (it && !/^name\b/i.test(l)) { items.push({ item: canon(it[1]), qty: +it[2] }); continue; }
+      // "Porygon x2", and also a word after the quantity: "Nemesis x1 PO" → Nemesis PO x1
+      const it = l.match(/^(.{2,60}?)\s*[x×]\s*(\d{1,3})(?:\s+([a-z][a-z .\-]{0,20}))?$/i);
+      if (it && !/^name\b/i.test(l)) { items.push({ item: canon(it[3] ? it[1].trim() + ' ' + it[3].trim() : it[1]), qty: +it[2] }); continue; }
       // "Tree 1", "Snow 2", "2 Tree", "2x Snow": a known item name with a small number before or after it
       const q1 = l.match(/^([^\d:]{2,40}?)\s*[-–:]?\s*(\d{1,2})\s*(?:pcs?|units?)?$/i) || null, q2 = l.match(/^(\d{1,2})\s*[x×]?\s+([^\d:]{2,40})$/i);
       const qn = q1 ? [q1[1], q1[2]] : q2 ? [q2[2], q2[1]] : null;
