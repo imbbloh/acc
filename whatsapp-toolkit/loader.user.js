@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WhatsApp Toolkit - imbbloh (cloud)
 // @namespace    imbbloh
-// @version      1.1
+// @version      1.2
 // @description  Loads the latest WhatsApp Toolkit from GitHub every time WhatsApp Web opens, so every browser stays up to date without reinstalling.
 // @match        https://web.whatsapp.com/*
 // @grant        GM_xmlhttpRequest
@@ -31,6 +31,17 @@
       catch (e2) { console.log('[imbbloh loader] could not start the toolkit', e, e2); ran = false; }
     }
   }
+
+  // The toolkit runs inside the page, where WhatsApp blocks requests to other sites. For sync it asks the loader to
+  // talk to GitHub Gists for it – only gist addresses are passed on, nothing else.
+  document.addEventListener('imb-net-req', (e) => {
+    let q; try { q = JSON.parse(e.detail); } catch { return; }
+    const reply = (d) => document.dispatchEvent(new CustomEvent('imb-net-res', { detail: JSON.stringify({ id: q.id, ...d }) }));
+    if (!/^https:\/\/api\.github\.com\/gists(\/|\?|$)/.test(q.url || '')) return reply({ error: 'Address not allowed' });
+    GM_xmlhttpRequest({ method: q.method, url: q.url, headers: q.headers, data: q.data, timeout: 15000,
+      onload: (r) => reply({ status: r.status, text: r.responseText }),
+      onerror: () => reply({ error: 'No connection to GitHub' }), ontimeout: () => reply({ error: 'GitHub timed out' }) });
+  });
 
   // If GitHub is slow or offline, fall back to the last copy downloaded on this browser.
   const fallback = setTimeout(() => run(GM_getValue('code', ''), 'saved copy (GitHub did not answer)'), 12000);

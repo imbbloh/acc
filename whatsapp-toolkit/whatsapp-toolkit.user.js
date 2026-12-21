@@ -4,15 +4,112 @@
 // @version      3.0
 // @description  One slim bar above the message box: quick replies with photos (⚡ menu, pinned buttons, /shortcuts) + orders overview (picks up order notes and AI confirmations; archived chat = completed).
 // @match        https://web.whatsapp.com/*
-// @grant        none
+// @grant        GM.xmlHttpRequest
+// @connect      api.github.com
 // @run-at       document-idle
 // @homepageURL  https://github.com/imbbloh/acc/tree/main/whatsapp-toolkit
 // ==/UserScript==
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 20:30');
-  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 20:45');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
+
+
+  /* ================= SYNC BETWEEN DEVICES =================
+   * Your settings and order data are kept in a PRIVATE GitHub Gist (secret, only reachable with your token), so the PC
+   * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
+   * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
+  const SYNC = (() => {
+    const KEYS = ['wor-notes', 'wor-archived', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
+    const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
+    const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
+    let applying = false, timer = null, running = false;
+    const token = () => get('imb-sync-token') || '';
+    // remember when one of the shared settings changed on this device (only once sync is on)
+    const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem;
+    const stamp = (k) => { if (applying || !token() || !KEYS.includes(k)) return; const m = meta(); m[k] = Date.now(); _set.call(localStorage, 'imb-sync-meta', JSON.stringify(m)); clearTimeout(timer); timer = setTimeout(() => run(), 4000); };
+    Storage.prototype.setItem = function (k, v) { const r = _set.call(this, k, v); if (this === localStorage) stamp(k); return r; };
+    Storage.prototype.removeItem = function (k) { const r = _rem.call(this, k); if (this === localStorage) stamp(k); return r; };
+
+    // web requests: the PC loader passes them on for us; on the iPad the Userscripts app does them
+    let seq = 0;
+    function http(method, url, body) {
+      const headers = { Authorization: 'token ' + token(), Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+      const data = body == null ? undefined : JSON.stringify(body);
+      return new Promise((resolve, reject) => {
+        const done = (status, text) => status >= 200 && status < 300 ? resolve(text ? JSON.parse(text) : null) : reject(new Error('GitHub answered ' + status + (status === 401 ? ' – the token is wrong or expired' : status === 404 ? ' – not found (does the token have the gist permission?)' : '')));
+        const gm = (typeof GM !== 'undefined' && GM.xmlHttpRequest) || (typeof GM_xmlhttpRequest === 'function' && GM_xmlhttpRequest);
+        if (gm) return gm({ method, url, headers, data, onload: (r) => done(r.status, r.responseText), onerror: () => reject(new Error('No connection to GitHub')), ontimeout: () => reject(new Error('GitHub timed out')) });
+        const id = 'r' + (++seq) + Date.now();
+        const on = (e) => { let d; try { d = JSON.parse(e.detail); } catch { return; } if (d.id !== id) return; document.removeEventListener('imb-net-res', on); clearTimeout(t); d.error ? reject(new Error(d.error)) : done(d.status, d.text); };
+        const t = setTimeout(() => { document.removeEventListener('imb-net-res', on); reject(new Error('Sync needs the updated loader (Tampermonkey → WhatsApp Toolkit (cloud) → check for updates)')); }, 15000);
+        document.addEventListener('imb-net-res', on);
+        document.dispatchEvent(new CustomEvent('imb-net-req', { detail: JSON.stringify({ id, method, url, headers, data }) }));
+      });
+    }
+    async function findGist() {
+      let id = get('imb-sync-gist'); if (id) return id;
+      for (let page = 1; page <= 5; page++) {
+        const list = await http('GET', 'https://api.github.com/gists?per_page=100&page=' + page); if (!list || !list.length) break;
+        const g = list.find((x) => x.description === DESC && x.files && x.files[FILE]); if (g) { put('imb-sync-gist', g.id); return g.id; }
+      }
+      const g = await http('POST', 'https://api.github.com/gists', { description: DESC, public: false, files: { [FILE]: { content: '{"v":1,"keys":{}}' } } });
+      put('imb-sync-gist', g.id); return g.id;
+    }
+    const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
+    // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
+    function mergeVal(k, a, b) {
+      if (k === 'wor-notes') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
+      return null;
+    }
+    async function run(manual) {
+      if (!token() || running) return; running = true;
+      try {
+        const id = await findGist();
+        const g = await http('GET', 'https://api.github.com/gists/' + id);
+        const f = g.files && g.files[FILE];
+        let content = f ? f.content : '{}';
+        if (f && f.truncated) throw new Error('Sync data is too large');
+        const remote = (parse(content, {}).keys) || {}, m = meta(), out = {};
+        let localChanged = false, remoteChanged = false;
+        applying = true;
+        for (const k of KEYS) {
+          const l = { t: m[k] || 0, v: get(k) }, r = remote[k] || { t: 0, v: null };
+          let v, t = Math.max(l.t, r.t);
+          const mv = l.v != null && r.v != null ? mergeVal(k, l.v, r.v) : null;
+          if (mv != null) v = mv;
+          else if (r.v == null) v = l.v;
+          else if (l.v == null) v = r.v;
+          else v = l.t > r.t ? l.v : r.v;                 // a device that never changed a setting takes the shared one
+          if (v !== l.v) { if (v == null) localStorage.removeItem(k); else put(k, v); localChanged = true; }
+          if (v !== r.v || t !== r.t) remoteChanged = true;
+          if (v != null) out[k] = { t, v };
+          m[k] = t;
+        }
+        _set.call(localStorage, 'imb-sync-meta', JSON.stringify(m));
+        applying = false;
+        if (remoteChanged) await http('PATCH', 'https://api.github.com/gists/' + id, { files: { [FILE]: { content: JSON.stringify({ v: 1, keys: out }) } } });
+        put('imb-sync-at', String(Date.now())); put('imb-sync-err', '');
+        if (localChanged) hooks.synced();
+        if (manual) hooks.toast('✓ Synced' + (localChanged ? ' – updated from your other device' : ''));
+      } catch (e) {
+        applying = false; put('imb-sync-err', e.message);
+        if (manual) hooks.toast('Sync failed: ' + e.message, true); else console.log('[imbbloh sync]', e.message);
+      } finally { running = false; }
+    }
+    setTimeout(() => run(), 3000);
+    setInterval(() => { if (!document.hidden) run(); }, 2 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
+    return {
+      run, on: () => !!token(),
+      enable: (t) => { put('imb-sync-token', t.trim()); localStorage.removeItem('imb-sync-gist'); return run(true); },
+      disable: () => { ['imb-sync-token', 'imb-sync-gist', 'imb-sync-meta', 'imb-sync-at', 'imb-sync-err'].forEach((k) => _rem.call(localStorage, k)); },
+      status: () => ({ at: +get('imb-sync-at') || 0, err: get('imb-sync-err') || '' }),
+    };
+  })();
 
   /* ================= QUICK REPLIES ================= */
   const QR = (() => {
@@ -419,10 +516,18 @@
           '<div class="row"><button class="many">Add several from Files…</button></div>') +
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
+      '<label>Sync between devices</label>' + (SYNC.on()
+        ? (() => { const x = SYNC.status(); return '<div class="hint">On · ' + (x.err ? '<span style="color:#c0392b">' + esc(x.err) + '</span>' : x.at ? 'last synced ' + new Date(x.at).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : 'not synced yet') + '. Excluded chats, item names, pinned replies, replies, orders and completed marks are shared; photos stay on each device.</div>' +
+            '<div class="row"><button class="snow">Sync now</button><button class="soff">Turn off on this device</button></div>'; })()
+        : '<div class="hint">Share excluded chats, item names, pinned replies, replies and orders between your PC and iPad through a private GitHub Gist. Create a token with only the <b>gist</b> permission (<a href="https://github.com/settings/tokens/new?scopes=gist&description=WhatsApp%20Toolkit%20sync" target="_blank">create token</a>), then paste the same token on each device.</div>' +
+          '<div class="row"><input type="password" class="stok" placeholder="Paste GitHub token" style="flex:1"><button class="son primary">Turn on</button></div>') +
       '<label>Orders</label><div class="hint">New order notes are picked up in the chat you have open. Scan all chats reads your older chats once (unread chats are skipped so they stay unread). Completed (archived) chats drop off by themselves every few minutes.</div>' +
       '<div class="row"><button class="scanall">Scan all chats</button><button class="ordset">Item names, excluded chats, CSV import…</button></div>' +
       (hooks.chatTitle() ? '<div class="row"><button class="excl">' + (hooks.isExcluded(hooks.chatTitle()) ? '✓ Include this chat (' + esc(hooks.chatTitle()) + ') in orders again' : '🚫 Exclude this chat (' + esc(hooks.chatTitle()) + ') from orders') + '</button></div>' : '') +
       '<div class="row"><span style="flex:1"></span><button class="primary cls">Close</button></div>');
+    if (m.querySelector('.son')) m.querySelector('.son').onclick = async () => { const t = m.querySelector('.stok').value; if (!t.trim()) return toast('Paste the token first', true); await SYNC.enable(t); openSettings(); };
+    if (m.querySelector('.snow')) m.querySelector('.snow').onclick = async () => { await SYNC.run(true); openSettings(); };
+    if (m.querySelector('.soff')) m.querySelector('.soff').onclick = () => { SYNC.disable(); toast('Sync turned off on this device'); openSettings(); };
     m.querySelector('.scanall').onclick = () => { m.remove(); hooks.scanAll(); };
     m.querySelector('.ordset').onclick = () => { m.remove(); hooks.orderSettings(); };
     const ex = m.querySelector('.excl');
@@ -458,6 +563,7 @@
     };
   }
 
+  hooks.toast = toast;
   return { getData, send, openSettings, toast };
   })();
 
@@ -1049,6 +1155,7 @@
   }, 30e3);
   hooks.scanAll = () => { st.open = true; st.settings = true; render(); scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; }); };
   hooks.orderSettings = () => { st.open = true; st.settings = true; render(); };
+  hooks.synced = () => { rereadNotes(); render(); };
   hooks.chatTitle = () => openChatTitle() || '';
   hooks.isExcluded = (t) => !!excluded()[chatKey(t)];
   hooks.setExcluded = (t, on) => { setExcluded(chatKey(t), t, on); render(); };
