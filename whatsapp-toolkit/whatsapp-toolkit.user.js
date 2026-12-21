@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 21:35');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 21:40');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
 
 
@@ -877,11 +877,14 @@
       const base = byChat[k] || [];
       if (base.length && Math.max(...base.map((o) => o.at)) > note.at + 864e5) continue;   // starting list is newer than this note → keep the list
       const b0 = base[0] || {};
-      byChat[k] = note.items.map((it, i) => ({
+      // the note replaces only starting-list lines for the same items; a different item bought earlier stays an order
+      const noteItems = new Set(note.items.map((it) => canon(it.item)));
+      const keepBase = base.filter((o) => !noteItems.has(o.item));
+      byChat[k] = keepBase.concat(note.items.map((it, i) => ({
         date: base.length ? b0.date : note.at, at: note.at, buyer: note.name || b0.buyer || note.chat, phone: note.phone ? '+65 ' + note.phone : (b0.phone || note.chat), chat: note.chat, key: k,
         item: canon(it.item), qty: it.qty, bal: i === 0 ? note.bal : null, pay: note.bal == null ? '' : note.bal > 0 ? 'Deposit paid' : 'Paid in full',
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
-      }));
+      })));
     }
     const ex = excluded();
     for (const [k, os] of Object.entries(byChat)) {
