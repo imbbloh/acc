@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 18:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 18:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -835,7 +835,25 @@
   #${P} .mg:hover{background:#e9edef;color:#111b21}
   #${P} .mg.tgt{background:#d9fdd3;color:#166534}
   #${P} .mg.on{background:#fde2e2;color:#b91c1c}
-  #${P} .buyers{padding:2px 4px 6px 18px}
+  #${P} .buyers{padding:0 4px 6px 12px}
+  #${P} .cnt{font-weight:700;font-size:15px;min-width:28px;text-align:right;color:#111b21}
+  #${P} .done .cnt{color:#8696a0}
+  #${P} .b.ln{padding:5px 8px}
+  #${P} .b .x{color:#667781;font-weight:600}
+  #${P} .b .l1,#${P} .card .l1{display:flex;align-items:center;gap:8px}
+  #${P} .b .l1 b,#${P} .card .l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #${P} .tag{font-size:11.5px;font-weight:600;border-radius:9px;padding:1px 8px;white-space:nowrap}
+  #${P} .t-bal{background:#fef3c7;color:#92400e}#${P} .t-paid{background:#dcfce7;color:#166534}#${P} .t-done{background:#e5e7eb;color:#4b5563}
+  #${P} .who{padding:2px 4px 8px}
+  #${P} .card{border:1px solid #e9edef;border-radius:10px;padding:10px 12px;margin:0 4px}
+  #${P} .card .l1 b{font-size:15px}
+  #${P} .card .sub{color:#667781;font-size:12px;margin:2px 0 8px}
+  #${P} .card ul{margin:0 0 8px;padding:0;list-style:none}
+  #${P} .card li{padding:3px 0;border-top:1px solid #f0f2f5}
+  #${P} .card li:first-child{border-top:0}
+  #${P} .card .q{display:inline-block;min-width:26px;font-weight:700}
+  #${P} .card .note{background:#f7f8fa;border-radius:8px;padding:6px 8px;color:#54656f;font-size:12px;margin-bottom:8px;white-space:pre-wrap}
+  #${P} .card .acts{display:flex;gap:6px}
   #${P} .exc{opacity:.35;cursor:pointer;margin-left:4px;font-size:12px}#${P} .exc:hover{opacity:1}
   #${P} .b{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer}
   #${P} .b:hover{background:#d9fdd3}
@@ -853,18 +871,43 @@
   document.head.appendChild(css);
 
   /* ---------- panel ---------- */
-  const st = { open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '' };
+  const st = { open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '', who: '' };
   const payClass = (o) => o.done ? 'p-done' : /full/i.test(o.pay) ? 'p-full' : /deposit/i.test(o.pay) ? 'p-dep' : 'p-unk';
   const payShort = (o) => o.done ? 'Completed' : /full/i.test(o.pay) ? 'Paid' : /deposit/i.test(o.pay) ? 'Deposit' : o.pay ? 'Paid ?' : 'Check';
 
-  function buyerRow(o, showItem) {
-    const sub = [fmtDate(o.date), showItem ? o.item : '', o.bal ? 'bal ' + money(o.bal) : '', o.note && o.note !== 'Same order' ? o.note : ''].filter(Boolean).join(' · ');
-    return '<div class="b' + (o.done ? ' done' : '') + '" data-chat="' + esc(o.chat || o.phone) + '" data-phone="' + esc(o.phone) + '" title="Click to open this chat">' +
-      '<span class="qty">' + o.qty + '</span>' +
-      '<span class="w"><b>' + esc(o.buyer || o.phone) + '</b>' + (o.src === 'note' ? '<span class="new" title="From your order note">NOTE</span>' : o.src === 'ai' ? '<span class="new" title="From your AI agent\'s order confirmation">AI</span>' : '') +
-      ' <span style="color:#8696a0;font-size:11.5px">' + esc(o.phone) + '</span><small>' + esc(sub) + '</small></span>' +
-      '<span class="pill ' + payClass(o) + '">' + esc(payShort(o)) + '</span>' +
-      '<span class="exc" data-ex="' + esc(o.key) + '" data-title="' + esc(o.chat || o.phone) + '" title="Not an order – exclude this chat from the orders">🚫</span></div>';
+  // short display names: drop the words every item shares ("Keychain", "Plush" …)
+  const shortItem = (x) => String(x).replace(/\s+(Keychain|Plush|Model|PS5 empty box \+ poster)$/i, '').replace(/^Blind Box Pikachu Christmas /i, 'Blind Box ');
+  // one entry per buyer chat: their items, total balance, earliest date
+  function byBuyer(list) {
+    const m = new Map();
+    for (const o of list) {
+      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, notes: [] });
+      const b = m.get(o.key);
+      b.items.push({ item: o.item, qty: +o.qty || 0 }); b.bal += +o.bal || 0; b.at = Math.max(b.at || 0, o.at || 0);
+      if (o.note && o.note !== 'Same order') b.notes.push(o.note);
+    }
+    return [...m.values()];
+  }
+  const itemsText = (b) => b.items.map((i) => shortItem(i.item) + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ');
+  const balTag = (b) => b.done ? '<span class="tag t-done">Completed</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>';
+  const attrs = (b) => ' data-key="' + esc(b.key) + '" data-chat="' + esc(b.chat) + '" data-phone="' + esc(b.phone) + '" data-name="' + esc(b.buyer) + '"';
+  // a buyer in the Open orders / Completed lists: name and balance, items underneath
+  function buyerCard(b) {
+    return '<div class="b' + (b.done ? ' done' : '') + '"' + attrs(b) + ' title="Show this buyer and open the chat">' +
+      '<span class="w"><span class="l1"><b>' + esc(b.buyer) + '</b>' + balTag(b) + '</span><small>' + esc(itemsText(b)) + '</small></span></div>';
+  }
+  // a buyer under an item in By item: just the name, how many, balance
+  function buyerLine(b, qty) {
+    return '<div class="b ln"' + attrs(b) + ' title="Show this buyer and open the chat"><span class="w"><b>' + esc(b.buyer) + '</b>' + (qty > 1 ? ' <span class="x">×' + qty + '</span>' : '') + '</span>' + balTag(b) + '</div>';
+  }
+  // one buyer, everything about the order
+  function buyerDetail(b) {
+    return '<div class="who"><button class="ic back" data-a="all">← All orders</button></div>' +
+      '<div class="card"' + attrs(b) + '><div class="l1"><b>' + esc(b.buyer) + '</b>' + balTag(b) + '</div>' +
+      '<div class="sub">' + esc(b.phone) + (b.date ? ' · ordered ' + esc(fmtDate(b.date)) : '') + '</div>' +
+      '<ul>' + b.items.map((i) => '<li><span class="q">' + i.qty + '×</span> ' + esc(i.item) + '</li>').join('') + '</ul>' +
+      (b.notes.length ? '<div class="note">' + esc(b.notes[0].replace(/(\s*\/\s*)+/g, ' · ')) + '</div>' : '') +
+      '<div class="acts"><button class="ic" data-a="openchat">Open chat</button><button class="ic" data-ex="' + esc(b.key) + '" data-title="' + esc(b.chat) + '">🚫 Not an order</button></div></div>';
   }
 
   function render() {
@@ -882,19 +925,23 @@
     const list = (st.tab === 'done' ? all.filter((o) => o.done) : active).filter(match);
 
     let body;
-    if (st.tab === 'items') {
+    const who = st.who && byBuyer(all.filter((o) => o.key === st.who))[0];
+    if (who) body = buyerDetail(who);
+    else if (st.tab === 'items') {
       const g = new Map();
       for (const o of list) { if (!g.has(o.item)) g.set(o.item, []); g.get(o.item).push(o); }
       body = [...g.entries()].map(([k, os]) => ({ k, os, qty: os.reduce((s, o) => s + (+o.qty || 0), 0) }))
         .sort((a, b) => b.qty - a.qty || a.k.localeCompare(b.k)).map((x) => {
           const ex = st.expanded.has(x.k) || (q && g.size <= 3);
-          const nb = new Set(x.os.map((o) => o.key)).size, dep = x.os.filter((o) => /deposit/i.test(o.pay)).length;
-          return '<div class="it' + (ex ? ' open' : '') + '"><div class="ih" data-g="' + esc(x.k) + '"><span class="qty">' + x.qty + '</span>' +
-            '<span class="nm">' + esc(x.k) + '<small>' + nb + ' buyer' + (nb > 1 ? 's' : '') + (dep ? ' · ' + dep + ' on deposit' : '') + '</small></span>' + (st.merge ? (st.merge === x.k ? '<span class="mg on" data-mg="">Cancel</span>' : '<span class="mg tgt">Merge here</span>') : '<span class="mg" data-mg="' + esc(x.k) + '" title="Same item under another name? Merge it into another item">⇄ Merge</span>') + '<span class="arw">' + (ex ? '▾' : '▸') + '</span></div>' +
-            (ex ? '<div class="buyers">' + x.os.slice().sort((a, b) => a.at - b.at).map((o) => buyerRow(o, false)).join('') + '</div>' : '') + '</div>';
+          const bs = byBuyer(x.os).sort((a, b) => a.at - b.at);
+          return '<div class="it' + (ex ? ' open' : '') + '"><div class="ih" data-g="' + esc(x.k) + '">' +
+            '<span class="nm">' + esc(x.k) + '<small>' + bs.length + ' buyer' + (bs.length > 1 ? 's' : '') + '</small></span>' +
+            (st.merge ? (st.merge === x.k ? '<span class="mg on" data-mg="">Cancel</span>' : '<span class="mg tgt">Merge here</span>') : '<span class="mg" data-mg="' + esc(x.k) + '" title="Same item under another name? Merge it into another item">⇄ Merge</span>') +
+            '<span class="cnt">' + x.qty + '</span></div>' +
+            (ex ? '<div class="buyers">' + bs.map((b) => buyerLine(b, b.items.reduce((s, i) => s + i.qty, 0))).join('') + '</div>' : '') + '</div>';
         }).join('') || '<div class="empty">No open orders' + (q ? ' match' : '') + '</div>';
     } else {
-      body = list.slice().sort((a, b) => (st.tab === 'done' ? (b.doneAt || 0) - (a.doneAt || 0) : b.at - a.at)).map((o) => buyerRow(o, true)).join('') || '<div class="empty">Nothing here</div>';
+      body = byBuyer(list).sort((a, b) => (st.tab === 'done' ? (b.doneAt || 0) - (a.doneAt || 0) : b.at - a.at)).map(buyerCard).join('') || '<div class="empty">Nothing here</div>';
     }
     const buyers = new Set(active.map((o) => o.key)).size, bal = active.reduce((s, o) => s + (+o.bal || 0), 0);
     const listAt = lsGet(P + '-listAt', 0);
@@ -917,7 +964,7 @@
       '<div class="ft">Click a buyer to open the chat · archive a chat = order completed' + (listAt ? ' · list checked ' + new Date(listAt).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') + '</div>';
 
     const inp = pn.querySelector('.bar input');
-    inp.oninput = () => { st.q = inp.value; const pos = inp.selectionStart; render(); const n = document.querySelector('#' + P + ' .bar input'); n.focus(); n.setSelectionRange(pos, pos); };
+    inp.oninput = () => { st.q = inp.value; st.who = ''; const pos = inp.selectionStart; render(); const n = document.querySelector('#' + P + ' .bar input'); n.focus(); n.setSelectionRange(pos, pos); };
     if (hadFocus) inp.focus();
     pn.querySelector('.bd').scrollTop = keep;
     pn.onclick = (e) => {
@@ -926,6 +973,8 @@
       if (a) {
         const act = a.dataset.a;
         if (act === 'x') { st.open = false; render(); }
+        else if (act === 'all') { st.who = ''; render(); }
+        else if (act === 'openchat') { const c = pn.querySelector('.card'); if (c) openChatByTitle(c.dataset.chat, c.dataset.phone); }
         else if (act === 'set') { st.settings = !st.settings; render(); }
         else if (act === 'copy') {
           const m = new Map(); for (const o of allOrders()) if (!o.done) m.set(o.item, (m.get(o.item) || 0) + (+o.qty || 0));
@@ -945,7 +994,7 @@
         }
         return;
       }
-      const tab = t.closest('[data-tab]'); if (tab) { st.tab = tab.dataset.tab; render(); return; }
+      const tab = t.closest('[data-tab]'); if (tab) { st.tab = tab.dataset.tab; st.who = ''; render(); return; }
       const mg = t.closest('[data-mg]');
       if (mg) { st.merge = mg.dataset.mg || ''; render(); if (st.merge) toast('Now click the item to merge "' + st.merge + '" into'); return; }
       const g0 = t.closest('[data-g]');
@@ -956,8 +1005,8 @@
       }
       const g = t.closest('[data-g]'); if (g) { const k = g.dataset.g; st.expanded.has(k) ? st.expanded.delete(k) : st.expanded.add(k); render(); return; }
       const x = t.closest('[data-ex]');
-      if (x) { setExcluded(x.dataset.ex, x.dataset.title, true); render(); toast('🚫 ' + x.dataset.title + ' excluded – undo in Orders ⚙'); return; }
-      const b = t.closest('.b[data-chat]'); if (b) openChatByTitle(b.dataset.chat, b.dataset.phone);
+      if (x) { setExcluded(x.dataset.ex, x.dataset.title, true); st.who = ''; render(); toast('🚫 ' + x.dataset.title + ' excluded – undo in Orders ⚙'); return; }
+      const b = t.closest('.b[data-key]'); if (b) { st.who = b.dataset.key; render(); pn.querySelector('.bd').scrollTop = 0; openChatByTitle(b.dataset.chat, b.dataset.phone); return; }
     };
   }
 
