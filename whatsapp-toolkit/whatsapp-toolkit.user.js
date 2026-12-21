@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 20:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 21:25');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
 
 
@@ -1142,14 +1142,14 @@
     if (st.open && Date.now() - lsGet(P + '-listAt', 0) > 60e3) { await readChatList(); render(); }
   }
   setInterval(() => { try { if (!scanning) scanOpenChat(); } catch (e) { console.log('[' + P + ']', e); } }, 3000);
-  // Completed orders drop off by themselves: every ~3 min, when you've been idle for 20s and aren't using the chat list,
+  // Completed orders drop off by themselves: every ~10 min, when you've been idle for 20s and aren't using the chat list,
   // the chat list is read quietly (it scrolls back to where it was) and archived chats are marked completed.
   let lastInput = Date.now(), overList = false;
   for (const ev of ['mousedown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => { lastInput = Date.now(); }, true);
   document.addEventListener('mouseover', (e) => { overList = !!(e.target.closest && e.target.closest('#pane-side')); }, true);
   setInterval(async () => {
     if (scanning || listing || document.hidden) return;
-    const due = Date.now() - lsGet(P + '-listAt', 0) > (st.open ? 60e3 : 3 * 60e3);
+    const due = Date.now() - lsGet(P + '-listAt', 0) > 10 * 60e3;
     if (!due || Date.now() - lastInput < 20e3 || overList) return;
     if (await readChatList()) { render(); hooks.changed(); }
   }, 30e3);
