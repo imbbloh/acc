@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 16:50');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:05');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -930,7 +930,8 @@
     };
   }
 
-  document.addEventListener('mousedown', (e) => { if (st.open && !e.target.closest('#' + P) && !e.target.closest('#imb-bar') && !e.target.closest('#imb-orders-mini')) { st.open = false; render(); } }, true);
+  // only your own clicks outside close it – not the script's own click that opens a buyer's chat
+  document.addEventListener('mousedown', (e) => { if (e.isTrusted && st.open && !e.target.closest('#' + P) && !e.target.closest('#imb-bar') && !e.target.closest('#imb-orders-mini')) { st.open = false; render(); } }, true);
   async function toggle(filter) {
     st.open = filter != null ? true : !st.open; if (filter != null) { st.q = filter; st.tab = 'orders'; }
     render();
