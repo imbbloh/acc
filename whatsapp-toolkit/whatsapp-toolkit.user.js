@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:50');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:55');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -614,6 +614,17 @@
     if (row.querySelector('.message-in, [data-icon="tail-in"]')) return false;
     return [...row.querySelectorAll('svg title')].some((t) => /wds-ic-(read|delivered|sent|pending|msg|check|clock|time)|tail-out/i.test(t.textContent));
   }
+  function rereadNotes() {
+    try {
+      const all = notes(); let ch = 0;
+      for (const [k, cur] of Object.entries(all)) {
+        const n = parseNote(cur.text) || parseAiOrder(cur.text); if (!n) continue;
+        if (JSON.stringify(n.items) !== JSON.stringify(cur.items) || n.bal !== cur.bal || n.name !== cur.name) { all[k] = { ...cur, ...n }; ch++; }
+      }
+      if (ch) lsSet(P + '-notes', all);
+    } catch (e) { console.log('[' + P + '] reread', e); }
+  }
+  setTimeout(rereadNotes, 0);
   function scanOpenChat() {
     const main = document.querySelector('#main'); if (!main) return 0;
     const title = openChatTitle(); if (!title) return 0;
@@ -637,7 +648,8 @@
       const m = pre && pre.getAttribute('data-pre-plain-text').match(/\[(\d{1,2}):(\d{2})\s?([ap]m), (\d+)\/(\d+)\/(\d{4})\]/i);
       const at = m ? new Date(+m[6], +m[5] - 1, +m[4], (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0), +m[2]).getTime() : Date.now();
       const all = notes(), cur = all[key];
-      if (cur && (cur.at > at || (cur.at === at && cur.text === text))) continue;     // keep only the newest note of the chat
+      if (cur && cur.at > at) continue;                                                  // keep only the newest note of the chat
+      if (cur && cur.at === at && cur.text === text && JSON.stringify(cur.items) === JSON.stringify(n.items) && cur.bal === n.bal && cur.name === n.name) continue;   // nothing new
       all[key] = { chat: title, at, text, ...n };
       lsSet(P + '-notes', all);
       found++;
