@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:30');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:36');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -1051,6 +1051,11 @@
     if (Date.now() - titleTry < 3000) return null; titleTry = Date.now();      // look again at most every 3s
     const pane = document.querySelector('#pane-side'); if (!pane) return (titleEl = null);
     const pr = pane.getBoundingClientRect();
+    // the title is an SVG wordmark (<title>wa-wordmark</title>, inside a span labelled "WhatsApp")
+    const svg = [...document.querySelectorAll('[aria-label="WhatsApp"] svg, [aria-label="WhatsApp Business"] svg, svg')].find((v) => {
+      const t = v.querySelector('title'); if (!(v.closest('[aria-label^="WhatsApp"]') || (t && /wordmark/i.test(t.textContent)))) return false;
+      const r = v.getBoundingClientRect(); return r.width > 20 && r.bottom <= pr.top + 10 && r.left >= pr.left - 60 && r.right <= pr.right; });
+    if (svg) return (titleEl = svg);
     titleEl = [...document.querySelectorAll('h1, h2, header span, header div, div[role="heading"], span')]
       .find((el) => /^WhatsApp( Business)?$/.test((el.textContent || '').trim()) && !el.querySelector('h1, h2, span, div') && (() => {
         const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= pr.left - 60 && r.right <= pr.right && r.bottom <= pr.top + 10; })()) || null;
