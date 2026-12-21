@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 21:40');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-22 00:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-shipped') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
       return null;
     }
@@ -517,7 +517,7 @@
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
       '<label>Sync between devices</label>' + (SYNC.on()
-        ? (() => { const x = SYNC.status(); return '<div class="hint">On · ' + (x.err ? '<span style="color:#c0392b">' + esc(x.err) + '</span>' : x.at ? 'last synced ' + new Date(x.at).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : 'not synced yet') + '. Excluded chats, item names, pinned replies, replies and orders are shared; photos stay on each device.</div>' +
+        ? (() => { const x = SYNC.status(); return '<div class="hint">On · ' + (x.err ? '<span style="color:#c0392b">' + esc(x.err) + '</span>' : x.at ? 'last synced ' + new Date(x.at).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : 'not synced yet') + '. Excluded chats, item names, pinned replies, replies, orders and shipped orders are shared; photos stay on each device.</div>' +
             '<div class="row"><button class="snow">Sync now</button><button class="soff">Turn off on this device</button></div>'; })()
         : '<div class="hint">Share excluded chats, item names, pinned replies, replies and orders between your PC and iPad through a private GitHub Gist. Create a token with only the <b>gist</b> permission (<a href="https://github.com/settings/tokens/new?scopes=gist&description=WhatsApp%20Toolkit%20sync" target="_blank">create token</a>), then paste the same token on each device.</div>' +
           '<div class="row"><input type="password" class="stok" placeholder="Paste GitHub token" style="flex:1"><button class="son primary">Turn on</button></div>') +
@@ -738,6 +738,9 @@
     if (row.querySelector('.message-in, [data-icon="tail-in"]')) return false;
     return [...row.querySelectorAll('svg title')].some((t) => /wds-ic-(read|delivered|sent|pending|msg|check|clock|time)|tail-out/i.test(t.textContent));
   }
+  // "tracking via NinjaVan / TracxLogis / Singpost / J&T …", "tracking no", "tracking number"
+  const SHIP = /tracking\s+via\s+([A-Za-z&][\w&.\- ]{1,20}?)(?=[.,!\n]|\s+once|\s*$)|\btracking\s+(?:no\.?|number)\b()/i;
+  const shipped = () => lsGet(P + '-shipped', {});     // { chatKey: { at, via } }
   function rereadNotes() {
     try {
       const all = notes(); let ch = 0;
@@ -762,6 +765,17 @@
       const sels = [...row.querySelectorAll('span.selectable-text')].filter((s) => !s.closest('[aria-label*="Quoted" i], .quoted-mention, [data-testid*="quoted"]')
         && !(s.parentElement && s.parentElement.closest('span.selectable-text')));
       if (!sels.length) continue;
+      const pre0 = row.querySelector('[data-pre-plain-text]');
+      const m0 = pre0 && pre0.getAttribute('data-pre-plain-text').match(/\[(\d{1,2}):(\d{2})\s?([ap]m), (\d+)\/(\d+)\/(\d{4})\]/i);
+      const at0 = m0 ? new Date(+m0[6], +m0[5] - 1, +m0[4], (+m0[1] % 12) + (/p/i.test(m0[3]) ? 12 : 0), +m0[2]).getTime() : Date.now();
+      // your shipping message ("Do note above for tracking via NinjaVan …") → the order before it is fulfilled
+      const allText = sels.map((x) => x.innerText || x.textContent || '').join('\n');
+      const sh = allText.match(SHIP);
+      if (sh) {
+        const shp = shipped(), cur = shp[key];
+        if (!cur || cur.at < at0) { shp[key] = { at: at0, via: (sh[1] || '').trim() }; lsSet(P + '-shipped', shp); found++; }
+        continue;
+      }
       let text = '', n = null;
       for (const sel of sels.slice().reverse()) {                    // newest text block first
         const t = sel.innerText || sel.textContent || '';
@@ -886,11 +900,14 @@
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
       })));
     }
-    const ex = excluded();
+    const ex = excluded(), shp = shipped();
     for (const [k, os] of Object.entries(byChat)) {
       if (ex[k]) continue;
-      const doneAt = arch[k];
-      for (const o of os) out.push({ ...o, done: !!doneAt && doneAt >= o.at, doneAt });
+      const doneAt = arch[k], sh = shp[k];
+      for (const o of os) {
+        const byShip = !!sh && sh.at >= o.at;
+        out.push({ ...o, done: (!!doneAt && doneAt >= o.at) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
+      }
     }
     return out;
   }
@@ -1007,7 +1024,7 @@
   function byBuyer(list) {
     const m = new Map();
     for (const o of list) {
-      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, notes: [] });
+      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, notes: [] });
       const b = m.get(o.key);
       b.items.push({ item: o.item, qty: +o.qty || 0 }); b.bal += +o.bal || 0; b.at = Math.max(b.at || 0, o.at || 0);
       if (o.note && o.note !== 'Same order') b.notes.push(o.note);
@@ -1015,7 +1032,7 @@
     return [...m.values()];
   }
   const itemsText = (b) => b.items.map((i) => shortItem(i.item) + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ');
-  const balTag = (b) => b.done ? '<span class="tag t-done">Completed</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>';
+  const balTag = (b) => b.done ? '<span class="tag t-done">' + (b.via ? 'Shipped · ' + esc(b.via) : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>';
   const attrs = (b) => ' data-key="' + esc(b.key) + '" data-chat="' + esc(b.chat) + '" data-phone="' + esc(b.phone) + '" data-name="' + esc(b.buyer) + '"';
   // a buyer in the Open orders / Completed lists: name and balance, items underneath
   function buyerCard(b) {
