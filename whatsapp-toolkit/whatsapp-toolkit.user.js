@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:40');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:45');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -1066,7 +1066,7 @@
     const { bar, mini } = ensure();
     const c = findFooterBox();
     const n = openItems(), co = c ? chatOrder() : null;
-    mini.textContent = '📦 Orders · ' + n;
+    mini.textContent = '📦 ' + n; mini.title = n + ' open order' + (n === 1 ? '' : 's') + ' – click for the overview';
     // Sits beside the "WhatsApp" title at the top of the chat list
     const ttl = findTitle();
     if (ttl) {
@@ -1083,7 +1083,7 @@
       const pinHtml = pins().map(byKey).filter(Boolean).map((r) => '<button class="pin" data-k="' + escB(r.key) + '" style="background:' + escB(r.color || '#f0f2f5') + ';color:' + escB(r.textColor || '#111b21') + '" title="' + escB(String(r.text).slice(0, 200)) + '">' + escB(r.label) + '</button>').join('');
       bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' + pinHtml + '<span class="sp"></span>' +
         (co ? '<button class="chip' + (co.paid ? ' paid' : '') + '" data-q="' + escB(co.title) + '" title="This chat\'s open order – click to see it">📦 ' + escB(co.text) + '</button>' : '') +
-        '<button class="ord" title="Open orders (one per buyer chat) – click for the overview">📦 ' + n + ' order' + (n === 1 ? '' : 's') + '</button><button class="gear" title="Reply settings">⚙</button>';
+        '<button class="ord" title="' + n + ' open order' + (n === 1 ? '' : 's') + ' (one per buyer chat) – click for the overview">📦 ' + n + '</button><button class="gear" title="Reply settings">⚙</button>';
     }
     const r = (c.closest('footer') || c).getBoundingClientRect();
     bar.style.display = 'flex';
