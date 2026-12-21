@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WhatsApp Toolkit - imbbloh (cloud)
 // @namespace    imbbloh
-// @version      1.0
+// @version      1.1
 // @description  Loads the latest WhatsApp Toolkit from GitHub every time WhatsApp Web opens, so every browser stays up to date without reinstalling.
 // @match        https://web.whatsapp.com/*
 // @grant        GM_xmlhttpRequest
@@ -9,6 +9,7 @@
 // @grant        GM_setValue
 // @grant        GM_addElement
 // @connect      raw.githubusercontent.com
+// @connect      api.github.com
 // @run-at       document-idle
 // @downloadURL  https://imbbloh.github.io/acc/whatsapp-toolkit/loader.user.js
 // @updateURL    https://imbbloh.github.io/acc/whatsapp-toolkit/loader.user.js
@@ -32,11 +33,24 @@
   }
 
   // If GitHub is slow or offline, fall back to the last copy downloaded on this browser.
-  const fallback = setTimeout(() => run(GM_getValue('code', ''), 'saved copy (GitHub did not answer)'), 8000);
+  const fallback = setTimeout(() => run(GM_getValue('code', ''), 'saved copy (GitHub did not answer)'), 12000);
 
-  GM_xmlhttpRequest({
+  // Ask GitHub for the newest commit first and load the script at exactly that commit – that address is never served
+  // from an old cache, so a push is live on the next reload. If the API doesn't answer, use the branch address.
+  function latestUrl(cb) {
+    GM_xmlhttpRequest({
+      method: 'GET', url: 'https://api.github.com/repos/imbbloh/acc/commits/main', timeout: 4000,
+      headers: { Accept: 'application/vnd.github.sha' },
+      onload: (r) => cb(r.status === 200 && /^[0-9a-f]{40}$/.test(r.responseText.trim())
+        ? URL.replace('/main/', '/' + r.responseText.trim() + '/') : URL + '?t=' + Math.floor(Date.now() / 60000)),
+      onerror: () => cb(URL + '?t=' + Math.floor(Date.now() / 60000)),
+      ontimeout: () => cb(URL + '?t=' + Math.floor(Date.now() / 60000)),
+    });
+  }
+
+  latestUrl((url) => GM_xmlhttpRequest({
     method: 'GET',
-    url: URL + '?t=' + Math.floor(Date.now() / 60000),     // changes every minute, so a new push isn't served from an old cache
+    url,
     timeout: 8000,
     onload: (r) => {
       clearTimeout(fallback);
@@ -45,5 +59,5 @@
     },
     onerror: () => { clearTimeout(fallback); run(GM_getValue('code', ''), 'saved copy (GitHub unreachable)'); },
     ontimeout: () => { clearTimeout(fallback); run(GM_getValue('code', ''), 'saved copy (GitHub timed out)'); },
-  });
+  }));
 })();
