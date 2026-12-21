@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:15');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:20');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -530,6 +530,10 @@
       if (b) { const ns = (b[1].match(/\d+(?:\.\d+)?/g) || []).map(Number); bal = ns.reduce((s, x) => s + x, 0); continue; }
       const it = l.match(/^(.{2,60}?)\s*[x×]\s*(\d{1,3})$/i);
       if (it && !/^name\b/i.test(l)) { items.push({ item: canon(it[1]), qty: +it[2] }); continue; }
+      // "Tree 1", "Snow 2", "2 Tree", "2x Snow": a known item name with a small number before or after it
+      const q1 = l.match(/^([^\d:]{2,40}?)\s*[-–:]?\s*(\d{1,2})\s*(?:pcs?|units?)?$/i) || null, q2 = l.match(/^(\d{1,2})\s*[x×]?\s+([^\d:]{2,40})$/i);
+      const qn = q1 ? [q1[1], q1[2]] : q2 ? [q2[2], q2[1]] : null;
+      if (qn && aliasOf(qn[0]) && +qn[1] > 0) { items.push({ item: aliasOf(qn[0]), qty: +qn[1] }); continue; }
       const nm = l.match(/^(?:full\s*)?name\s*[:\-–]\s*(.+)$/i); if (nm) { name = name || nm[1].trim(); continue; }
       const ph = l.match(PHONE);
       if (ph) { phone = phone || ph[1] + ' ' + ph[2]; const rest = l.replace(ph[0], '').replace(/^(contact|number|no\.?|phone|hp|mobile|tel)\s*(number|no\.?)?\s*[:\-–]?\s*/i, '').replace(/^[\s:\-–]+|[\s:\-–]+$/g, '').trim(); if (rest && !name && !/\d/.test(rest) && rest.length < 40) name = rest; continue; }
