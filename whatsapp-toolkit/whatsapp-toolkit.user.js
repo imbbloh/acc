@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:05');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 17:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -881,7 +881,7 @@
         '</div>' : '') +
       '<div class="tabs"><button class="tab' + (st.tab === 'items' ? ' on' : '') + '" data-tab="items">By item</button><button class="tab' + (st.tab === 'orders' ? ' on' : '') + '" data-tab="orders">Open orders</button><button class="tab' + (st.tab === 'done' ? ' on' : '') + '" data-tab="done">Completed</button></div>' +
       '<div class="bar"><input placeholder="Search item, buyer or number…" value="' + esc(st.q) + '"></div>' +
-      '<div class="stats"><span class="stat"><b>' + active.reduce((s, o) => s + (+o.qty || 0), 0) + '</b>items open</span><span class="stat"><b>' + buyers + '</b>buyers</span><span class="stat"><b>' + money(bal) + '</b>balances due</span></div>' +
+      '<div class="stats"><span class="stat"><b>' + buyers + '</b>orders open</span><span class="stat"><b>' + active.reduce((s, o) => s + (+o.qty || 0), 0) + '</b>items</span><span class="stat"><b>' + money(bal) + '</b>balances due</span></div>' +
       '<div class="bd">' + body + '</div>' +
       '<div class="ft">Click a buyer to open the chat · archive a chat = order completed' + (listAt ? ' · list checked ' + new Date(listAt).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') + '</div>';
 
@@ -993,7 +993,8 @@
   document.head.appendChild(bcss);
 
   let menuOpen = false, menuSel = 0, slashSel = 0, sig = '';
-  const openItems = () => ORD.allOrders().filter((o) => !o.done).reduce((s, o) => s + (+o.qty || 0), 0);
+  // open orders = chats with an order that isn't completed (one buyer's chat = one order, however many items)
+  const openItems = () => new Set(ORD.allOrders().filter((o) => !o.done).map((o) => o.key)).size;
   function chatOrder() {
     const title = ORD.openChatTitle(); if (!title) return null;
     const k = ORD.chatKey(title);
@@ -1045,7 +1046,7 @@
       const pinHtml = pins().map(byKey).filter(Boolean).map((r) => '<button class="pin" data-k="' + escB(r.key) + '" style="background:' + escB(r.color || '#f0f2f5') + ';color:' + escB(r.textColor || '#111b21') + '" title="' + escB(String(r.text).slice(0, 200)) + '">' + escB(r.label) + '</button>').join('');
       bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' + pinHtml + '<span class="sp"></span>' +
         (co ? '<button class="chip' + (co.paid ? ' paid' : '') + '" data-q="' + escB(co.title) + '" title="This chat\'s open order – click to see it">📦 ' + escB(co.text) + '</button>' : '') +
-        '<button class="ord" title="All orders">📦 ' + n + '</button><button class="gear" title="Reply settings">⚙</button>';
+        '<button class="ord" title="Open orders (one per buyer chat) – click for the overview">📦 ' + n + ' order' + (n === 1 ? '' : 's') + '</button><button class="gear" title="Reply settings">⚙</button>';
     }
     const r = (c.closest('footer') || c).getBoundingClientRect();
     bar.style.display = 'flex';
