@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 18:10');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-21 20:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {} };
 
   /* ================= QUICK REPLIES ================= */
@@ -233,6 +233,7 @@
     const out = [], missing = [];
     for (const n of names) { const f = await idbGet('file:' + n); if (f) out.push(f); else { out.push(null); missing.push(n); } }
     if (!missing.length) return out;
+    if (!window.showDirectoryPicker) throw new Error('Photo ' + missing.map((n) => '"' + n + '"').join(', ') + ' not added on this device yet – add it in ⚙ → Photos');
     const dir = await folder(true);
     for (let i = 0; i < names.length; i++) {
       if (out[i]) continue;
@@ -386,7 +387,10 @@
   #${P}-modal .row{display:flex;gap:6px;align-items:center;margin-top:12px;flex-wrap:wrap}
   #${P}-modal button{font:inherit;border:1px solid #d1d7db;background:#fff;border-radius:6px;padding:5px 12px;cursor:pointer}
   #${P}-modal button.primary{background:#00a884;border-color:#00a884;color:#fff}
-  #${P}-modal .hint{color:#667781;font-size:12px}`;
+  #${P}-modal .hint{color:#667781;font-size:12px}
+  #${P}-modal .plist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  #${P}-modal .ph{font-size:12px;padding:4px 9px;color:#92400e;background:#fef3c7;border-color:#fde68a}
+  #${P}-modal .ph.ok{color:#166534;background:#dcfce7;border-color:#bbf7d0}`;
   document.head.appendChild(css);
 
   function modal(html) {
@@ -407,8 +411,12 @@
     let cached = 0; for (const n of names) if (await idbGet('file:' + n)) cached++;
     const m = modal('<h2>WhatsApp Quick Reply</h2>' +
       '<label style="font-weight:normal"><input type="checkbox" class="auto"' + (autoSend() ? ' checked' : '') + '> Send automatically (leave off to check the message and press Enter yourself)</label>' +
-      '<label>Photos</label><div class="hint">Folder: ' + (h ? esc(h.name) : 'not chosen yet') + ' · ' + cached + ' of ' + names.length + ' photos saved in this browser</div>' +
-      '<div class="row"><button class="pick">Choose photo folder</button><button class="ref">Re-read all photos</button></div>' +
+      (window.showDirectoryPicker
+        ? '<label>Photos</label><div class="hint">Folder: ' + (h ? esc(h.name) : 'not chosen yet') + ' · ' + cached + ' of ' + names.length + ' photos saved in this browser</div>' +
+          '<div class="row"><button class="pick">Choose photo folder</button><button class="ref">Re-read all photos</button></div>'
+        : '<label>Photos</label><div class="hint">' + cached + ' of ' + names.length + ' photos added on this device. Tap a photo name to choose its picture (from Photos or Files), or add several at once from Files – they match by file name.</div>' +
+          '<div class="plist">' + (await Promise.all(names.map(async (n) => '<button class="ph' + ((await idbGet('file:' + n)) ? ' ok' : '') + '" data-n="' + esc(n) + '">' + ((await idbGet('file:' + n)) ? '✓ ' : '+ ') + esc(n) + '</button>'))).join('') + '</div>' +
+          '<div class="row"><button class="many">Add several from Files…</button></div>') +
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
       '<label>Orders</label><div class="hint">New order notes are picked up in the chat you have open. Scan all chats reads your older chats once (unread chats are skipped so they stay unread). Completed (archived) chats drop off by themselves every few minutes.</div>' +
@@ -423,8 +431,18 @@
     m.querySelector('.auto').onchange = (e) => lsSet(P + '-autosend', e.target.checked);
     m.querySelector('.cls').onclick = () => m.remove();
     m.addEventListener('mousedown', (e) => { if (e.target === m) m.remove(); });
-    m.querySelector('.pick').onclick = async () => { try { await pickFolder(); const r = await refreshPhotos(); toast(r.miss.length ? r.n + ' photos read · missing: ' + r.miss.join(', ') : '✓ ' + r.n + ' photos read', !!r.miss.length); openSettings(); } catch (e) { if (e.name !== 'AbortError') toast('Error: ' + e.message, true); } };
-    m.querySelector('.ref').onclick = async () => { try { const r = await refreshPhotos(); toast(r.miss.length ? r.n + ' photos read · missing: ' + r.miss.join(', ') : '✓ ' + r.n + ' photos read', !!r.miss.length); openSettings(); } catch (e) { if (e.name !== 'AbortError') toast('Error: ' + e.message, true); } };
+    const choose = (multi) => new Promise((res) => { const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = multi; fi.onchange = () => res([...fi.files]); fi.click(); });
+    m.querySelectorAll('.ph').forEach((b) => b.onclick = async () => {
+      const [f] = await choose(false); if (!f) return;
+      await idbSet('file:' + b.dataset.n, new File([f], b.dataset.n, { type: f.type || 'image/jpeg' })); toast('✓ ' + b.dataset.n + ' added'); openSettings();
+    });
+    if (m.querySelector('.many')) m.querySelector('.many').onclick = async () => {
+      const fs = await choose(true); let n = 0;
+      for (const f of fs) if (names.includes(f.name)) { await idbSet('file:' + f.name, f); n++; }
+      toast(n ? '✓ ' + n + ' photo(s) added' : 'None of those file names match the replies – tap a photo name to pick it instead', !n); openSettings();
+    };
+    if (m.querySelector('.pick')) m.querySelector('.pick').onclick = async () => { try { await pickFolder(); const r = await refreshPhotos(); toast(r.miss.length ? r.n + ' photos read · missing: ' + r.miss.join(', ') : '✓ ' + r.n + ' photos read', !!r.miss.length); openSettings(); } catch (e) { if (e.name !== 'AbortError') toast('Error: ' + e.message, true); } };
+    if (m.querySelector('.ref')) m.querySelector('.ref').onclick = async () => { try { const r = await refreshPhotos(); toast(r.miss.length ? r.n + ' photos read · missing: ' + r.miss.join(', ') : '✓ ' + r.n + ' photos read', !!r.miss.length); openSettings(); } catch (e) { if (e.name !== 'AbortError') toast('Error: ' + e.message, true); } };
     m.querySelector('.imp').onclick = () => {
       const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.json,application/json';
       fi.onchange = async () => {
