@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:35');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:50');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -785,8 +785,12 @@
     return [...row.querySelectorAll('svg title')].some((t) => /wds-ic-(read|delivered|sent|pending|msg|check|clock|time)|tail-out/i.test(t.textContent));
   }
   // "tracking via NinjaVan / TracxLogis / Singpost / J&T …", "tracking no", "tracking number"
-  const SHIP = /tracking\s+via\s+([A-Za-z&][\w&.\- ]{1,20}?)(?=[.,!\n]|\s+once|\s*$)|\btracking\s+(?:no\.?|number)\b()/i;
+  // only "tracking via <courier>" or an actual tracking number ("Tracking no: NVSGX123456"), never just the words
+  // "tracking number" – the Collection message and your AI say "we will update with the tracking number"
+  const SHIP = /tracking\s+via\s+([A-Za-z&][\w&.\- ]{1,20}?)(?=[.,!\n]|\s+once|\s*$)|\btracking\s+(?:no\.?|number)\s*(?:is|:|-)\s*([A-Z0-9]{8,})\b/i;
   const shipped = () => lsGet(P + '-shipped', {});
+  // an earlier version took "update you with the tracking number" as shipped (no courier saved): undo those marks
+  try { const sh = shipped(); let ch = false; for (const v of Object.values(sh)) if (!v.via && !v.void) { v.void = true; ch = true; } if (ch) lsSet(P + '-shipped', sh); } catch {}
   // "Your item is ready!" (not "will update once items are ready")
   const READY = /\byour\s+items?\s+(?:is|are)\s+ready\b|self-collection[\s\S]*courier\s+delivery/i;
   const readyAt = () => lsGet(P + '-ready', {});     // { chatKey: { at, via } }
@@ -828,7 +832,7 @@
       const sh = allText.match(SHIP);
       if (sh) {
         const shp = shipped(), cur = shp[key];
-        if (!cur || cur.at < at0) { shp[key] = { at: at0, via: (sh[1] || '').trim() }; lsSet(P + '-shipped', shp); found++; }
+        if (!cur || cur.at < at0) { shp[key] = { at: at0, via: (sh[1] || (sh[2] ? 'tracking ' + sh[2] : 'shipped')).trim() }; lsSet(P + '-shipped', shp); found++; }
         continue;
       }
       let text = '', n = null;
@@ -960,7 +964,7 @@
       if (ex[k]) continue;
       const doneAt = arch[k], sh = shp[k];
       for (const o of os) {
-        const byShip = !!sh && sh.at >= o.at;
+        const byShip = !!sh && !sh.void && sh.at >= o.at;
         out.push({ ...o, ready: !!rdy[k] && rdy[k].at >= o.at, done: (!!doneAt && doneAt >= o.at) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
       }
     }
