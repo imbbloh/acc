@@ -12,8 +12,8 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 03:05');
-  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => true, setListsOn: () => {} };
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 03:20');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
   /* ================= SYNC BETWEEN DEVICES =================
@@ -1527,7 +1527,7 @@
    * Only when the chat is open and you're not typing; never in the background. */
   const LIST = (() => {
     const NAMES = ['Ready', 'Collection', 'Delivery', 'Shipped'];
-    const on = () => lsGetQ('imb-lists-on', true);
+    const on = () => lsGetQ('imb-lists-on', false);
     function lsGetQ(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }
     const applied = () => lsGetQ('imb-listed', {});
     const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
@@ -1535,7 +1535,7 @@
     const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     async function until(fn, ms = 3000) { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
     const dialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => vis(d) && /Choose list/.test(d.innerText || ''));
-    const rowFor = (d, name) => [...d.querySelectorAll('[role="checkbox"]')].find((c) => (c.innerText || '').replace(/\u200e/g, '').trim() === name);
+    const rowFor = (d, name) => [...d.querySelectorAll('[role="checkbox"], [role="listitem"]')].find((c) => (c.innerText || '').replace(/\u200e/g, '').trim().split('\n')[0] === name);
     function statusOf(key) {
       const os = ORD.allOrders().filter((o) => o.key === key); if (!os.length) return '';
       const open = os.filter((o) => !o.done);
@@ -1545,6 +1545,14 @@
       if (open.some((o) => o.ready)) return 'Ready';
       return '';
     }
+    async function listExists(name) {        // WhatsApp's own saved lists
+      try {
+        const db = await new Promise((res, rej) => { const r = indexedDB.open('model-storage'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        const all = await new Promise((res) => { const q = db.transaction('label', 'readonly').objectStore('label').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
+        db.close(); return all.some((l) => String(l.name || '').replace(/\u200e/g, '').trim() === name);
+      } catch { return true; }               // can't tell → don't create
+    }
+    function set(v) { localStorage.setItem('imb-lists-on', JSON.stringify(!!v)); }
     let running = false;
     async function apply(want) {
       const menuBtn = document.querySelector('#main header [aria-label="Menu"]'); if (!menuBtn) return false;
@@ -1555,7 +1563,10 @@
       let d = await until(() => dialog() || [...document.querySelectorAll('[role="dialog"]')].find((x) => vis(x) && /Labels are now Lists/i.test(x.innerText || '')), 3000);
       if (d && /Labels are now Lists/i.test(d.innerText)) { const c = [...d.querySelectorAll('button')].find((b) => /Continue/i.test(b.innerText)); if (c) press(c); d = await until(dialog, 3000); }
       if (!d) return false;
-      if (want && !rowFor(d, want)) {                         // first time: create the list
+      if (want && !rowFor(d, want)) {                         // first time: create the list – only ever once, and never if it already exists
+        const made = lsGetQ('imb-lists-made', {});
+        if (made[want] || (await listExists(want))) { cancel(d); set(false); hooks.toast('Auto-lists paused: couldn\'t find the "' + want + '" list in the window – turn it back on in ⚙ after checking your lists', true); return false; }
+        made[want] = Date.now(); localStorage.setItem('imb-lists-made', JSON.stringify(made));
         const nl = [...d.querySelectorAll('[role="button"]')].find((b) => /New list/i.test(b.innerText || '')); if (!nl) return cancel(d);
         press(nl);
         const box = await until(() => { const x = dialog(); return x && x.querySelector('[contenteditable="true"]'); }, 2000); if (!box) return cancel(dialog());
@@ -1594,7 +1605,7 @@
     let lastUserInput = 0;
     for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
     setInterval(tick, 5000);
-    return { on, set: (v) => localStorage.setItem('imb-lists-on', JSON.stringify(!!v)), NAMES };
+    return { on, set, NAMES };
   })();
 
   hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v);
