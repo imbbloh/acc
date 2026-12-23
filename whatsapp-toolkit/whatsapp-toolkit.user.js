@@ -12,8 +12,8 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 02:35');
-  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 02:55');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => true, setListsOn: () => {} };
 
 
   /* ================= SYNC BETWEEN DEVICES =================
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -635,12 +635,14 @@
         : '<div class="hint">Share excluded chats, item names, pinned replies, replies and orders between your PC and iPad through a private GitHub Gist. Create a token with only the <b>gist</b> permission (<a href="https://github.com/settings/tokens/new?scopes=gist&description=WhatsApp%20Toolkit%20sync" target="_blank">create token</a>), then paste the same token on each device.</div>' +
           '<div class="row"><input type="password" class="stok" placeholder="Paste GitHub token" style="flex:1"><button class="son primary">Turn on</button></div>') +
       '<label>Orders</label><div class="hint">New order notes are picked up in the chat you have open. Scan all chats reads your older chats once (unread chats are skipped so they stay unread). Completed (archived) chats drop off by themselves every few minutes.</div>' +
+      '<label style="font-weight:normal"><input type="checkbox" class="autolist"' + (hooks.listsOn() ? ' checked' : '') + '> Put chats into WhatsApp lists by status (Ready / Collection / Delivery / Shipped) – they show on your phone too. Done when you open the chat.</label>' +
       '<div class="row"><button class="scanall">Scan all chats</button><button class="ordset">Item names, excluded chats, CSV import…</button></div>' +
       (hooks.chatTitle() ? '<div class="row"><button class="excl">' + (hooks.isExcluded(hooks.chatTitle()) ? '✓ Include this chat (' + esc(hooks.chatTitle()) + ') in orders again' : '🚫 Exclude this chat (' + esc(hooks.chatTitle()) + ') from orders') + '</button></div>' : '') +
       '<div class="row"><span style="flex:1"></span><button class="primary cls">Close</button></div>');
     if (m.querySelector('.son')) m.querySelector('.son').onclick = async () => { const t = m.querySelector('.stok').value; if (!t.trim()) return toast('Paste the token first', true); await SYNC.enable(t); openSettings(); };
     if (m.querySelector('.snow')) m.querySelector('.snow').onclick = async () => { await SYNC.run(true); openSettings(); };
     if (m.querySelector('.soff')) m.querySelector('.soff').onclick = () => { SYNC.disable(); toast('Sync turned off on this device'); openSettings(); };
+    m.querySelector('.autolist').onchange = (e) => hooks.setListsOn(e.target.checked);
     m.querySelector('.scanall').onclick = () => { m.remove(); hooks.scanAll(); };
     m.querySelector('.ordset').onclick = () => { m.remove(); hooks.orderSettings(); };
     const ex = m.querySelector('.excl');
@@ -1518,6 +1520,83 @@
     return titleEl;
   }
   const waPopupOpenAt = (el) => waPopupOpen(el);
+
+  /* ================= AUTO-LISTS =================
+   * Puts the open chat into a WhatsApp list that matches its order status (Ready / Collection / Delivery / Shipped),
+   * through WhatsApp's own "⋮ → Add to list" window, so the lists show on your phone too. One status list at a time.
+   * Only when the chat is open and you're not typing; never in the background. */
+  const LIST = (() => {
+    const NAMES = ['Ready', 'Collection', 'Delivery', 'Shipped'];
+    const on = () => lsGetQ('imb-lists-on', true);
+    function lsGetQ(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }
+    const applied = () => lsGetQ('imb-listed', {});
+    const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    async function until(fn, ms = 3000) { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
+    const dialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => vis(d) && /Choose list/.test(d.innerText || ''));
+    const rowFor = (d, name) => [...d.querySelectorAll('[role="checkbox"]')].find((c) => (c.innerText || '').replace(/\u200e/g, '').trim() === name);
+    function statusOf(key) {
+      const os = ORD.allOrders().filter((o) => o.key === key); if (!os.length) return '';
+      const open = os.filter((o) => !o.done);
+      if (!open.length) return os.some((o) => o.via) ? 'Shipped' : '';
+      if (open.some((o) => o.collect)) return 'Collection';
+      if (open.some((o) => o.delivery)) return 'Delivery';
+      if (open.some((o) => o.ready)) return 'Ready';
+      return '';
+    }
+    let running = false;
+    async function apply(want) {
+      const menuBtn = document.querySelector('#main header [aria-label="Menu"]'); if (!menuBtn) return false;
+      press(menuBtn);
+      const add = await until(() => [...document.querySelectorAll('[role="menu"] li, [role="menu"] [role="menuitem"], [role="menu"] button, [role="application"] li')].find((e) => vis(e) && /^Add to list$/i.test((e.innerText || '').trim())), 1500);
+      if (!add) { document.body.click(); return false; }
+      press(add);
+      let d = await until(() => dialog() || [...document.querySelectorAll('[role="dialog"]')].find((x) => vis(x) && /Labels are now Lists/i.test(x.innerText || '')), 3000);
+      if (d && /Labels are now Lists/i.test(d.innerText)) { const c = [...d.querySelectorAll('button')].find((b) => /Continue/i.test(b.innerText)); if (c) press(c); d = await until(dialog, 3000); }
+      if (!d) return false;
+      if (want && !rowFor(d, want)) {                         // first time: create the list
+        const nl = [...d.querySelectorAll('[role="button"]')].find((b) => /New list/i.test(b.innerText || '')); if (!nl) return cancel(d);
+        press(nl);
+        const box = await until(() => { const x = dialog(); return x && x.querySelector('[contenteditable="true"]'); }, 2000); if (!box) return cancel(dialog());
+        box.focus(); document.execCommand('insertText', false, want);
+        await sleep(300);
+        const save = [...dialog().querySelectorAll('button')].find((b) => /save/i.test(b.getAttribute('aria-label') || '')); if (save) press(save); else box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        if (!(await until(() => { const x = dialog(); return x && rowFor(x, want); }, 3000))) return cancel(dialog());
+      }
+      d = dialog();
+      for (const n of NAMES) {
+        const r = rowFor(d, n); if (!r) continue;
+        const checked = r.getAttribute('aria-checked') === 'true';
+        if ((n === want) !== checked) { press(r); await sleep(200); }
+      }
+      const done = [...d.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Done');
+      if (!done || done.disabled) return cancel(d, true);
+      press(done);
+      return !!(await until(() => !dialog(), 3000));
+    }
+    function cancel(d, ok) { const c = d && [...d.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Cancel'); if (c) press(c); return !!ok; }
+    async function tick() {
+      if (!on() || running || document.hidden) return;
+      const title = ORD.openChatTitle(); if (!title) return;
+      const key = ORD.chatKey(title), want = statusOf(key), have = applied()[key] || '';
+      if (want === have) return;
+      // don't get in the way: not while you're typing, a menu or window is open, or right after you clicked something
+      const box = document.querySelector('#main footer div[contenteditable="true"]');
+      if ((box && (box.innerText || '').trim()) || document.querySelector('[role="dialog"], [role="menu"]') || Date.now() - lastUserInput < 4000) return;
+      running = true;
+      try {
+        if (await apply(want)) { const a = applied(); if (want) a[key] = want; else delete a[key]; localStorage.setItem('imb-listed', JSON.stringify(a)); if (want) hooks.toast('🏷 Added to list "' + want + '"'); }
+      } catch (e) { console.log('[imbbloh lists]', e); }
+      finally { running = false; }
+    }
+    let lastUserInput = 0;
+    for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
+    setInterval(tick, 5000);
+    return { on, set: (v) => localStorage.setItem('imb-lists-on', JSON.stringify(!!v)), NAMES };
+  })();
+
+  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v);
   function drawBar(force) {
     const { bar, mini } = ensure();
     const c = findFooterBox();
