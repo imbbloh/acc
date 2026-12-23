@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:15');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:20');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -541,7 +541,7 @@
         : '<label>Photos</label><div class="hint">' + cached + ' of ' + names.length + ' photos added on this device. Tap a photo name to choose its picture (from Photos or Files), or add several at once from Files – they match by file name.</div>' +
           '<div class="plist">' + (await Promise.all(names.map(async (n) => '<button class="ph' + ((await idbGet('file:' + n)) ? ' ok' : '') + '" data-n="' + esc(n) + '">' + ((await idbGet('file:' + n)) ? '✓ ' : '+ ') + esc(n) + '</button>'))).join('') + '</div>' +
           '<div class="row"><button class="many">Add several from Files…</button></div>') +
-      '<label>🚚 Collection message</label><label style="font-weight:normal"><input type="checkbox" class="collauto"' + (lsGet('imb-collect-auto', false) ? ' checked' : '') + '> Send straight away when I click 🚚 Collection (uses the last courier fee and the buyer\'s balance; if the chat has no open order, it still asks first)</label>' +
+      '<label>🚚 Collection message</label><div class="row" style="align-items:center"><span>Courier fee $</span><input type="number" min="0" step="0.5" class="cfee" style="width:90px" value="' + esc(localStorage.getItem('imb-fee') || '4') + '"><span class="hint">used by the 🚚 Collection button (0 = free delivery)</span></div><label style="font-weight:normal"><input type="checkbox" class="collauto"' + (lsGet('imb-collect-auto', false) ? ' checked' : '') + '> Send straight away when I click 🚚 Collection (uses the last courier fee and the buyer\'s balance; if the chat has no open order, it still asks first)</label>' +
       '<textarea class="coll" rows="7" style="width:100%;font-size:12.5px">' + esc(collectTpl()) + '</textarea><div class="hint">{name} = buyer\'s name · {courier} = courier fee / balance / total lines · {selfpay} = balance line for self-collection (left out when fully paid). <a href="#" class="collrst">Reset to default</a></div>' +
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
@@ -561,6 +561,7 @@
     m.querySelector('.ordset').onclick = () => { m.remove(); hooks.orderSettings(); };
     const ex = m.querySelector('.excl');
     if (ex) ex.onclick = () => { const t = hooks.chatTitle(), on = !hooks.isExcluded(t); hooks.setExcluded(t, on); toast(on ? '🚫 This chat is excluded from orders' : '✓ This chat counts as orders again'); openSettings(); };
+    m.querySelector('.cfee').onchange = (e) => { const v = Math.max(0, parseFloat(e.target.value) || 0); localStorage.setItem('imb-fee', String(v)); toast('✓ Courier fee set to $' + v); };
     m.querySelector('.collauto').onchange = (e) => { lsSet('imb-collect-auto', e.target.checked); };
     m.querySelector('.coll').onchange = (e) => { const v = e.target.value.trim(); if (v && v !== COLLECT_DEFAULT) localStorage.setItem('imb-collect', v); else localStorage.removeItem('imb-collect'); toast('✓ Collection message saved'); };
     m.querySelector('.collrst').onclick = (e) => { e.preventDefault(); localStorage.removeItem('imb-collect'); m.querySelector('.coll').value = COLLECT_DEFAULT; toast('Collection message reset'); };
