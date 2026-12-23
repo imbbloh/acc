@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:50');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -845,9 +845,14 @@
       const m = pre && pre.getAttribute('data-pre-plain-text').match(/\[(\d{1,2}):(\d{2})\s?([ap]m), (\d+)\/(\d+)\/(\d{4})\]/i);
       const at = m ? new Date(+m[6], +m[5] - 1, +m[4], (+m[1] % 12) + (/p/i.test(m[3]) ? 12 : 0), +m[2]).getTime() : Date.now();
       const all = notes(), cur = all[key];
-      if (cur && cur.at > at) continue;                                                  // keep only the newest note of the chat
+      if (cur && cur.at > at) {                                                          // keep only the newest note of the chat…
+        const same = JSON.stringify((cur.items || []).map((i) => [canon(i.item), i.qty]).sort()) === JSON.stringify(n.items.map((i) => [canon(i.item), i.qty]).sort());
+        if (same && (!cur.since || cur.since > at)) { cur.since = at; lsSet(P + '-notes', all); found++; }   // …but an older note for the same items = when the order started
+        continue;
+      }
       if (cur && cur.at === at && cur.text === text && JSON.stringify(cur.items) === JSON.stringify(n.items) && cur.bal === n.bal && cur.name === n.name) continue;   // nothing new
-      all[key] = { chat: title, at, text, ...n };
+      const sameOrder = cur && JSON.stringify((cur.items || []).map((i) => [canon(i.item), i.qty]).sort()) === JSON.stringify(n.items.map((i) => [canon(i.item), i.qty]).sort());
+      all[key] = { chat: title, at, text, ...n, since: sameOrder ? (cur.since || cur.at) : at };
       lsSet(P + '-notes', all);
       found++;
     }
@@ -954,7 +959,7 @@
       const noteItems = new Set(note.items.map((it) => canon(it.item)));
       const keepBase = base.filter((o) => !noteItems.has(o.item));
       byChat[k] = keepBase.concat(note.items.map((it, i) => ({
-        date: base.length ? b0.date : note.at, at: note.at, buyer: note.name || b0.buyer || note.chat, phone: note.phone ? '+65 ' + note.phone : (b0.phone || note.chat), chat: note.chat, key: k,
+        date: base.length ? b0.date : (note.since || note.at), at: note.at, since: note.since || note.at, buyer: note.name || b0.buyer || note.chat, phone: note.phone ? '+65 ' + note.phone : (b0.phone || note.chat), chat: note.chat, key: k,
         item: canon(it.item), qty: it.qty, bal: i === 0 ? note.bal : null, pay: note.bal == null ? '' : note.bal > 0 ? 'Deposit paid' : 'Paid in full',
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
       })));
@@ -964,8 +969,9 @@
       if (ex[k]) continue;
       const doneAt = arch[k], sh = shp[k];
       for (const o of os) {
-        const byShip = !!sh && !sh.void && sh.at >= o.at;
-        out.push({ ...o, ready: !!rdy[k] && rdy[k].at >= o.at, done: (!!doneAt && doneAt >= o.at) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
+        const byShip = !!sh && !sh.void && sh.at >= Math.min(o.since || o.at, orderTime(o) || o.at);
+        const start = Math.min(o.since || o.at, orderTime(o) || o.at);
+        out.push({ ...o, ready: !!rdy[k] && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
       }
     }
     return out;
@@ -1080,12 +1086,12 @@
   // short display names: drop the words every item shares ("Keychain", "Plush" …)
   const shortItem = (x) => String(x).replace(/\s+(Keychain|Plush|Model|PS5 empty box \+ poster)$/i, '').replace(/^Blind Box Pikachu Christmas /i, 'Blind Box ');
   // when the order was placed: the order date (local day) if known, otherwise when the note was sent
-  const orderTime = (o) => {
+  function orderTime(o) {
     if (typeof o.date === 'number') return o.date;
     const d = String(o.date || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
     const t = d ? new Date(+d[1], +d[2] - 1, +d[3]).getTime() : 0;
     return t && o.at && o.at >= t && o.at - t < 864e5 ? o.at : (t || o.at || 0);   // same day as the note: the note's exact time
-  };
+  }
   // one entry per buyer chat: their items, total balance, earliest date
   function byBuyer(list) {
     const m = new Map();
