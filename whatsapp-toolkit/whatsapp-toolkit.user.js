@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:25');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:35');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -406,7 +406,9 @@
   }
   // asks only for what the reply needs → resolves with the finished text, or null if cancelled
   // ---------- Collection message (🚚 button on the bar) ----------
-  const COLLECT_DEFAULT = "Hi{name}, thanks for your order! 😊\n*Your item is ready for collection!* Please choose one option:\n\n🧸 *Self-Collection – Woodlands (S730615)*\n• Weekdays after 8:00 pm; weekends subject to availability\n• Do arrange collection date & time with our chat\n• Please bring your own bag if you need one{selfpay}\n\n🚚 *Courier Delivery*\n{courier}\n\nFor delivery, PayNow the total and send us the screenshot. We'll pack the items & share the tracking number once shipped.";
+  const COLLECT_DEFAULT = "Hi{name}, thanks for your order! 😊\n*Your item is ready for collection!* Please choose one option:\n\n🧸 *Self-Collection – Woodlands (S730615)*\n• Weekdays after 8:00 pm; weekends subject to availability\n• Do arrange collection date & time with our chat\n• Please bring your own bag if you need one{selfpay}\n\n🚚 *Courier Delivery*\n{courier}\n\nFor delivery, PayNow the total and send us the screenshot. We'll pack the items & share the tracking number once shipped.\n\n_If we do not hear from you within a week from notification, we will release the items to others first._";
+  // your saved copy that is just the previous wording → use the new default
+  try { if (localStorage.getItem('imb-collect') === "Hi{name}, thanks for your order! 😊\n*Your item is ready for collection!* Please choose one option:\n\n🧸 *Self-Collection – Woodlands (S730615)*\n• Weekdays after 8:00 pm; weekends subject to availability\n• Do arrange collection date & time with our chat\n• Please bring your own bag if you need one{selfpay}\n\n🚚 *Courier Delivery*\n{courier}\n\nFor delivery, PayNow the total and send us the screenshot. We'll pack the items & share the tracking number once shipped.") localStorage.removeItem('imb-collect'); } catch {}
   const collectTpl = () => localStorage.getItem('imb-collect') || COLLECT_DEFAULT;
   const PAYNOW = 'Paynow.PNG';      // sent with the Collection message (saved in ⚙ → Collection → PayNow picture)
   const moneyS = (n) => '$' + (Math.round(n * 100) / 100).toString();
