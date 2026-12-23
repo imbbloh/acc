@@ -1535,7 +1535,7 @@
     const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     async function until(fn, ms = 3000) { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
     const dialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => vis(d) && /Choose list/.test(d.innerText || ''));
-    const rowFor = (d, name) => [...d.querySelectorAll('[role="checkbox"], [role="listitem"]')].find((c) => (c.innerText || '').replace(/\u200e/g, '').trim().split('\n')[0] === name);
+    const rowFor = (d, name) => { const m = (c) => (c.innerText || '').replace(/\u200e/g, '').trim().split('\n')[0] === name; return [...d.querySelectorAll('[role="checkbox"]')].find(m) || ([...d.querySelectorAll('[role="listitem"]')].find(m) || {}).querySelector?.call([...d.querySelectorAll('[role="listitem"]')].find(m), '[role="checkbox"], input[type="checkbox"]') || null; };
     function statusOf(key) {
       const os = ORD.allOrders().filter((o) => o.key === key); if (!os.length) return '';
       const open = os.filter((o) => !o.done);
