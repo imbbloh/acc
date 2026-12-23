@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:50');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:55');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -1465,7 +1465,8 @@
     }
     const r = (c.closest('footer') || c).getBoundingClientRect();
     bar.style.display = 'flex';
-    bar.style.visibility = waPopupOpen(bar) ? 'hidden' : 'visible';      // keeps its room in the chat, just not drawn over the pop-up
+    const mediaPreview = [...document.querySelectorAll('[role="button"][aria-label^="Send"][aria-label$="selected"]')].some((x) => x.getBoundingClientRect().width > 0);   // photo preview open
+    bar.style.visibility = waPopupOpen(bar) || mediaPreview ? 'hidden' : 'visible';      // keeps its room in the chat, just not drawn over the pop-up
     bar.style.right = 'auto';
     bar.style.left = Math.round(r.left + 8) + 'px';
     bar.style.bottom = Math.round(window.innerHeight - r.top + 6) + 'px';
