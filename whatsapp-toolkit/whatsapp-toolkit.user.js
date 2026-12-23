@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:05');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:15');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -494,13 +494,27 @@
     press(opt);
     return !!(await waitFor(() => currentMode().toLowerCase() === name.toLowerCase() || (name === 'My reply' && findComposer()) || (name === 'AI agent' && !findComposer() && document.querySelector('#main footer')), 2500));
   }
+  // WhatsApp hands the chat to "My reply" by itself a few seconds after you send a message (seen live: ~6 s later).
+  // For the next 40 s, put it back on AI agent whenever that happens (same chat only, at most 3 times).
+  function keepAgent() {
+    const title = (document.querySelector('#main header span[title]') || {}).title || (document.querySelector('#main header') || {}).innerText;
+    const t0 = Date.now(); let fixes = 0, busyFix = false;
+    const iv = setInterval(async () => {
+      const now = (document.querySelector('#main header span[title]') || {}).title || (document.querySelector('#main header') || {}).innerText;
+      if (Date.now() - t0 > 40e3 || now !== title || fixes >= 3) return clearInterval(iv);
+      if (busyFix || !/my reply/i.test(currentMode())) return;
+      busyFix = true; fixes++;
+      if (await setMode('AI agent')) toast('✓ Back to AI agent');
+      busyFix = false;
+    }, 700);
+  }
   // after a quick reply in an AI-agent chat: switch back once the message has gone
   function backToAgentAfterSend(sentAlready) {
     const t0 = Date.now(), box = findComposer();
     const done = async () => {
       for (const wait of [800, 1500, 2500]) {                 // WhatsApp redraws the box after sending: try a few times
         await sleep(wait);
-        if (await setMode('AI agent')) return toast('✓ Sent – back to AI agent');
+        if (await setMode('AI agent')) { toast('✓ Sent – back to AI agent'); return keepAgent(); }
       }
       const f = document.querySelector('#main footer');
       console.log('[imbbloh] could not switch back to AI agent. Footer controls:', f && [...f.querySelectorAll('button, [role="button"], [aria-haspopup]')].map((b) => (b.getAttribute('aria-label') || '') + ' | ' + (b.innerText || '').trim().slice(0, 30)));
