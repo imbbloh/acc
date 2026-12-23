@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:55');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:05');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-delivery') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-delivery' || k === 'wor-collect') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
       return null;
     }
@@ -863,7 +863,10 @@
   const readyAt = () => lsGet(P + '-ready', {});
   const DELIVERY = /confirm\s+(?:the\s+)?(?:above\s+)?details\s+for\s+delivery|we\s+will\s+pack\s+and\s+update/i;
   const ADDRESS = /\b(?:blk|block)\s*\d+|\bS\s?\d{6}\b|singapore\s+\d{6}\b|#\d{1,3}-\d{1,5}\b/i;     // a Singapore delivery address
-  const deliveryAt = () => lsGet(P + '-delivery', {});     // { chatKey: { at, via } }
+  const deliveryAt = () => lsGet(P + '-delivery', {});
+  const OWN_ADDR = /615\s+Woodlands\s+Ave(?:nue)?\s+4[^\n]*|(?:singapore\s+|S\s?)730615/gi;     // your collection point is not a delivery address
+  const COLLECT = /collection\s+of\s+items?\b|collection\s+slots?\b[\s\S]{0,80}\b(?:confirm|booked)|self[- ]?collect(?:ion)?\s+(?:confirmed|booked)|see\s+you\s+(?:soon|at|then|tomorrow)[\s\S]{0,60}woodlands|appointment[\s\S]{0,40}woodlands/i;
+  const collectAt = () => lsGet(P + '-collect', {});     // { chatKey: { at, via } }
   function rereadNotes() {
     try {
       const all = notes(); let ch = 0;
@@ -880,25 +883,36 @@
     const title = openChatTitle(); if (!title) return 0;
     const key = chatKey(title);
     if (excluded()[key]) return 0;
-    let found = 0;
+    let found = 0, lastAt = 0;
     for (const row of main.querySelectorAll('[role="row"]')) {
       if (!isMine(row)) continue;     // only messages you sent
       // WhatsApp wraps phone numbers and links in their own selectable-text span INSIDE the message text,
       // so take only the outermost spans – otherwise "8123 4567" alone is read as the message.
       const sels = [...row.querySelectorAll('span.selectable-text')].filter((s) => !s.closest('[aria-label*="Quoted" i], .quoted-mention, [data-testid*="quoted"]')
         && !(s.parentElement && s.parentElement.closest('span.selectable-text')));
-      if (!sels.length) continue;
       const pre0 = row.querySelector('[data-pre-plain-text]');
       const m0 = pre0 && pre0.getAttribute('data-pre-plain-text').match(/\[(\d{1,2}):(\d{2})\s?([ap]m), (\d+)\/(\d+)\/(\d{4})\]/i);
-      const at0 = m0 ? new Date(+m0[6], +m0[5] - 1, +m0[4], (+m0[1] % 12) + (/p/i.test(m0[3]) ? 12 : 0), +m0[2]).getTime() : Date.now();
+      const at0 = m0 ? new Date(+m0[6], +m0[5] - 1, +m0[4], (+m0[1] % 12) + (/p/i.test(m0[3]) ? 12 : 0), +m0[2]).getTime() : (lastAt || Date.now());
+      if (m0) lastAt = at0;
+      // buyer booked self-collection: your (or your AI's) "Collection of item / Tomorrow, 8:00 - 8:10 pm" booking,
+      // "collection slot … confirmed", "see you at …" → status Collection. Read from the whole bubble: booking cards have no plain text.
+      const rowText = row.innerText || row.textContent || '';
+      if (COLLECT.test(rowText) && !READY.test(rowText)) {
+        const cl = collectAt(), cur = cl[key];
+        const when = (rowText.match(/collection of items?\s*\n\s*([^\n]{3,40})/i) || [])[1] || '';
+        if (!cur || (m0 && cur.at < at0)) { cl[key] = { at: at0, when: when.trim() }; lsSet(P + '-collect', cl); found++; }
+        continue;
+      }
+      if (!sels.length) continue;
       // your shipping message ("Do note above for tracking via NinjaVan …") → the order before it is fulfilled
       const allText = sels.map((x) => x.innerText || x.textContent || '').join('\n');
       // buyer chose courier: your "confirm above details for delivery" / "we will pack and update…" message,
       // or a note of yours with a delivery address → status Delivery (checked before Ready: an address note is also an order note)
-      if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(allText))) {   // (the Collection message itself mentions packing and your address)
+      const noOwnAddr = allText.replace(OWN_ADDR, '');
+      if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(noOwnAddr))) {   // (the Collection message itself mentions packing and your address)
         const dv = deliveryAt(), cur = dv[key];
         if (!cur || cur.at < at0) { dv[key] = { at: at0 }; lsSet(P + '-delivery', dv); found++; }
-        if (!ADDRESS.test(allText) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
+        if (!ADDRESS.test(noOwnAddr) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
       }
       // your "ready for collection" message (🚚 Collection) → order status Ready
       if (READY.test(allText)) {
@@ -1043,14 +1057,15 @@
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
       })));
     }
-    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt();
+    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt(), clt = collectAt();
     for (const [k, os] of Object.entries(byChat)) {
       if (ex[k]) continue;
       const doneAt = arch[k], sh = shp[k];
       for (const o of os) {
         const byShip = !!sh && !sh.void && sh.at >= Math.min(o.since || o.at, orderTime(o) || o.at);
         const start = Math.min(o.since || o.at, orderTime(o) || o.at);
-        out.push({ ...o, delivery: !!dlv[k] && dlv[k].at >= start, ready: !!rdy[k] && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
+        const dAt = dlv[k] && dlv[k].at >= start ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;   // the later choice wins
+        out.push({ ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
       }
     }
     return out;
@@ -1175,7 +1190,7 @@
   function byBuyer(list) {
     const m = new Map();
     for (const o of list) {
-      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, ready: o.ready, delivery: o.delivery, notes: [] });
+      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, ready: o.ready, delivery: o.delivery, collect: o.collect, notes: [] });
       const b = m.get(o.key);
       b.ot = Math.min(b.ot || Infinity, orderTime(o));
       b.items.push({ item: o.item, qty: +o.qty || 0 }); b.bal += +o.bal || 0; b.at = Math.max(b.at || 0, o.at || 0);
@@ -1184,7 +1199,7 @@
     return [...m.values()];
   }
   const itemsText = (b) => b.items.map((i) => shortItem(i.item) + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ');
-  const balTag = (b) => (!b.done && b.delivery ? '<span class="tag t-dlv" title="Courier delivery – waiting for tracking">Delivery</span> ' : !b.done && b.ready ? '<span class="tag t-ready" title="Ready-for-collection message sent">Ready</span> ' : '') + (b.done ? '<span class="tag t-done">' + (b.via ? 'Shipped · ' + esc(b.via) : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>');
+  const balTag = (b) => (!b.done && b.collect ? '<span class="tag t-ready" title="Self-collection: ' + esc(b.collect) + '">Collection</span> ' : !b.done && b.delivery ? '<span class="tag t-dlv" title="Courier delivery – waiting for tracking">Delivery</span> ' : !b.done && b.ready ? '<span class="tag t-ready" title="Ready-for-collection message sent">Ready</span> ' : '') + (b.done ? '<span class="tag t-done">' + (b.via ? 'Shipped · ' + esc(b.via) : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>');
   const attrs = (b) => ' data-key="' + esc(b.key) + '" data-chat="' + esc(b.chat) + '" data-phone="' + esc(b.phone) + '" data-name="' + esc(b.buyer) + '"';
   // a buyer in the Open orders / Completed lists: name and balance, items underneath
   function buyerCard(b) {
@@ -1389,7 +1404,7 @@
     if (!os.length) return null;
     const short = (s) => String(s).replace(/\s+(Keychain|Plush|Model|PS5 empty box \+ poster)$/i, '').replace(/^Blind Box Pikachu Christmas /i, 'Blind Box ');
     const bal = os.reduce((s, o) => s + (+o.bal || 0), 0);
-    return { title, text: os.map((o) => short(o.item) + ' x' + o.qty).join(', ') + (os.some((o) => o.delivery) ? ' · Delivery' : os.some((o) => o.ready) ? ' · Ready' : '') + (bal ? ' · Bal ' + ORD.money(bal) : ' · Paid'), paid: !bal };
+    return { title, text: os.map((o) => short(o.item) + ' x' + o.qty).join(', ') + (os.some((o) => o.collect) ? ' · Collection' : os.some((o) => o.delivery) ? ' · Delivery' : os.some((o) => o.ready) ? ' · Ready' : '') + (bal ? ' · Bal ' + ORD.money(bal) : ' · Paid'), paid: !bal };
   }
 
   function ensure() {
