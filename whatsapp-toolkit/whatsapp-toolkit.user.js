@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:50');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -466,11 +466,21 @@
   const MODES = /^(AI agent|Suggestions|My reply)\b/i;
   const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
   const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // the picker can be a button with the mode's name, or (in My reply mode) a smaller control: look for both
+  const MODE_LABEL = /ai\s*agent|my\s*reply|suggestions|reply\s*mode|response\s*mode|ai\s*mode/i;
   function modeButton() {
     const f = document.querySelector('#main footer'); if (!f) return null;
-    return [...f.querySelectorAll('button, [role="button"], [role="combobox"]')].find((b) => MODES.test((b.innerText || b.textContent || '').trim()) && vis(b)) || null;
+    const clickables = [...f.querySelectorAll('button, [role="button"], [role="combobox"], [aria-haspopup]')].filter(vis);
+    return clickables.find((b) => MODES.test((b.innerText || b.textContent || '').trim()))
+      || clickables.find((b) => MODE_LABEL.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')))
+      || (() => { const t = [...f.querySelectorAll('span, div')].find((e) => vis(e) && MODES.test((e.innerText || e.textContent || '').trim()) && (e.innerText || e.textContent || '').trim().length < 20);
+                  return t ? (t.closest('button, [role="button"], [aria-haspopup], [tabindex]') || t) : null; })();
   }
-  const currentMode = () => { const b = modeButton(); const m = b && (b.innerText || b.textContent || '').trim().match(MODES); return m ? m[1] : ''; };
+  const currentMode = () => {
+    const b = modeButton(); if (!b) return '';
+    const m = ((b.innerText || b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).trim().match(/AI agent|Suggestions|My reply/i);
+    return m ? m[0] : (findComposer() ? 'My reply' : '');
+  };
   async function setMode(name) {
     const b = modeButton(); if (!b) return false;
     if (currentMode().toLowerCase() === name.toLowerCase()) return true;
@@ -482,12 +492,20 @@
     }, 2500);
     if (!opt) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false; }
     press(opt);
-    return !!(await waitFor(() => currentMode().toLowerCase() === name.toLowerCase() || (name === 'My reply' && findComposer()), 2500));
+    return !!(await waitFor(() => currentMode().toLowerCase() === name.toLowerCase() || (name === 'My reply' && findComposer()) || (name === 'AI agent' && !findComposer() && document.querySelector('#main footer')), 2500));
   }
   // after a quick reply in an AI-agent chat: switch back once the message has gone
   function backToAgentAfterSend(sentAlready) {
     const t0 = Date.now(), box = findComposer();
-    const done = async () => { await sleep(600); if (await setMode('AI agent')) toast('✓ Sent – back to AI agent'); else toast('Sent – switch the box back to "AI agent" yourself', true); };
+    const done = async () => {
+      for (const wait of [800, 1500, 2500]) {                 // WhatsApp redraws the box after sending: try a few times
+        await sleep(wait);
+        if (await setMode('AI agent')) return toast('✓ Sent – back to AI agent');
+      }
+      const f = document.querySelector('#main footer');
+      console.log('[imbbloh] could not switch back to AI agent. Footer controls:', f && [...f.querySelectorAll('button, [role="button"], [aria-haspopup]')].map((b) => (b.getAttribute('aria-label') || '') + ' | ' + (b.innerText || '').trim().slice(0, 30)));
+      toast('Sent – switch the box back to "AI agent" yourself', true);
+    };
     if (sentAlready) return done();
     const iv = setInterval(() => {
       const c = findComposer();
