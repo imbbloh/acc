@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:50');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -1084,7 +1084,10 @@
       for (const o of os) {
         const byShip = !!sh && !sh.void && sh.at >= Math.min(o.since || o.at, orderTime(o) || o.at);
         const start = Math.min(o.since || o.at, orderTime(o) || o.at);
-        const dAt = dlv[k] && dlv[k].at >= start ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;   // the later choice wins
+        // Delivery only after you've told the buyer the item is ready (an address in the order note is just their preference);
+        // a booked collection slot counts on its own. The later choice wins.
+        const rAt = rdy[k] && !rdy[k].void && rdy[k].at >= start ? rdy[k].at : 0;
+        const dAt = rAt && dlv[k] && dlv[k].at >= rAt ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;
         out.push({ ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
       }
     }
