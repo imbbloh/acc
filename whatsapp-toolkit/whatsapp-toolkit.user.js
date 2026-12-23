@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-shipped' || k === 'wor-ready') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-delivery') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
       return null;
     }
@@ -793,7 +793,10 @@
   try { const sh = shipped(); let ch = false; for (const v of Object.values(sh)) if (!v.via && !v.void) { v.void = true; ch = true; } if (ch) lsSet(P + '-shipped', sh); } catch {}
   // "Your item is ready!" (not "will update once items are ready")
   const READY = /\byour\s+items?\s+(?:is|are)\s+ready\b|self-collection[\s\S]*courier\s+delivery/i;
-  const readyAt = () => lsGet(P + '-ready', {});     // { chatKey: { at, via } }
+  const readyAt = () => lsGet(P + '-ready', {});
+  const DELIVERY = /confirm\s+(?:the\s+)?(?:above\s+)?details\s+for\s+delivery|we\s+will\s+pack\s+and\s+update/i;
+  const ADDRESS = /\b(?:blk|block)\s*\d+|\bS\s?\d{6}\b|singapore\s+\d{6}\b|#\d{1,3}-\d{1,5}\b/i;     // a Singapore delivery address
+  const deliveryAt = () => lsGet(P + '-delivery', {});     // { chatKey: { at, via } }
   function rereadNotes() {
     try {
       const all = notes(); let ch = 0;
@@ -823,6 +826,13 @@
       const at0 = m0 ? new Date(+m0[6], +m0[5] - 1, +m0[4], (+m0[1] % 12) + (/p/i.test(m0[3]) ? 12 : 0), +m0[2]).getTime() : Date.now();
       // your shipping message ("Do note above for tracking via NinjaVan …") → the order before it is fulfilled
       const allText = sels.map((x) => x.innerText || x.textContent || '').join('\n');
+      // buyer chose courier: your "confirm above details for delivery" / "we will pack and update…" message,
+      // or a note of yours with a delivery address → status Delivery (checked before Ready: an address note is also an order note)
+      if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(allText))) {   // (the Collection message itself mentions packing and your address)
+        const dv = deliveryAt(), cur = dv[key];
+        if (!cur || cur.at < at0) { dv[key] = { at: at0 }; lsSet(P + '-delivery', dv); found++; }
+        if (!ADDRESS.test(allText) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
+      }
       // your "ready for collection" message (🚚 Collection) → order status Ready
       if (READY.test(allText)) {
         const rd = readyAt(), cur = rd[key];
@@ -964,14 +974,14 @@
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
       })));
     }
-    const ex = excluded(), shp = shipped(), rdy = readyAt();
+    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt();
     for (const [k, os] of Object.entries(byChat)) {
       if (ex[k]) continue;
       const doneAt = arch[k], sh = shp[k];
       for (const o of os) {
         const byShip = !!sh && !sh.void && sh.at >= Math.min(o.since || o.at, orderTime(o) || o.at);
         const start = Math.min(o.since || o.at, orderTime(o) || o.at);
-        out.push({ ...o, ready: !!rdy[k] && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
+        out.push({ ...o, delivery: !!dlv[k] && dlv[k].at >= start, ready: !!rdy[k] && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
       }
     }
     return out;
@@ -1051,7 +1061,7 @@
   #${P} .b .l1,#${P} .card .l1{display:flex;align-items:center;gap:8px}
   #${P} .b .l1 b,#${P} .card .l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #${P} .tag{font-size:11.5px;font-weight:600;border-radius:9px;padding:1px 8px;white-space:nowrap}
-  #${P} .t-ready{background:#e0f2fe;color:#075985}#${P} .t-bal{background:#fef3c7;color:#92400e}#${P} .t-paid{background:#dcfce7;color:#166534}#${P} .t-done{background:#e5e7eb;color:#4b5563}
+  #${P} .t-dlv{background:#ede9fe;color:#5b21b6}#${P} .t-ready{background:#e0f2fe;color:#075985}#${P} .t-bal{background:#fef3c7;color:#92400e}#${P} .t-paid{background:#dcfce7;color:#166534}#${P} .t-done{background:#e5e7eb;color:#4b5563}
   #${P} .who{padding:2px 4px 8px}
   #${P} .card{border:1px solid #e9edef;border-radius:10px;padding:10px 12px;margin:0 4px}
   #${P} .card .l1 b{font-size:15px}
@@ -1096,7 +1106,7 @@
   function byBuyer(list) {
     const m = new Map();
     for (const o of list) {
-      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, ready: o.ready, notes: [] });
+      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, ready: o.ready, delivery: o.delivery, notes: [] });
       const b = m.get(o.key);
       b.ot = Math.min(b.ot || Infinity, orderTime(o));
       b.items.push({ item: o.item, qty: +o.qty || 0 }); b.bal += +o.bal || 0; b.at = Math.max(b.at || 0, o.at || 0);
@@ -1105,7 +1115,7 @@
     return [...m.values()];
   }
   const itemsText = (b) => b.items.map((i) => shortItem(i.item) + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ');
-  const balTag = (b) => (!b.done && b.ready ? '<span class="tag t-ready" title="Ready-for-collection message sent">Ready</span> ' : '') + (b.done ? '<span class="tag t-done">' + (b.via ? 'Shipped · ' + esc(b.via) : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>');
+  const balTag = (b) => (!b.done && b.delivery ? '<span class="tag t-dlv" title="Courier delivery – waiting for tracking">Delivery</span> ' : !b.done && b.ready ? '<span class="tag t-ready" title="Ready-for-collection message sent">Ready</span> ' : '') + (b.done ? '<span class="tag t-done">' + (b.via ? 'Shipped · ' + esc(b.via) : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>');
   const attrs = (b) => ' data-key="' + esc(b.key) + '" data-chat="' + esc(b.chat) + '" data-phone="' + esc(b.phone) + '" data-name="' + esc(b.buyer) + '"';
   // a buyer in the Open orders / Completed lists: name and balance, items underneath
   function buyerCard(b) {
@@ -1310,7 +1320,7 @@
     if (!os.length) return null;
     const short = (s) => String(s).replace(/\s+(Keychain|Plush|Model|PS5 empty box \+ poster)$/i, '').replace(/^Blind Box Pikachu Christmas /i, 'Blind Box ');
     const bal = os.reduce((s, o) => s + (+o.bal || 0), 0);
-    return { title, text: os.map((o) => short(o.item) + ' x' + o.qty).join(', ') + (os.some((o) => o.ready) ? ' · Ready' : '') + (bal ? ' · Bal ' + ORD.money(bal) : ' · Paid'), paid: !bal };
+    return { title, text: os.map((o) => short(o.item) + ' x' + o.qty).join(', ') + (os.some((o) => o.delivery) ? ' · Delivery' : os.some((o) => o.ready) ? ' · Ready' : '') + (bal ? ' · Bal ' + ORD.money(bal) : ' · Paid'), paid: !bal };
   }
 
   function ensure() {
