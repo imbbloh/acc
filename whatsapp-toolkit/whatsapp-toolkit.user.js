@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:30');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:45');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -459,11 +459,56 @@
     });
   }
 
+
+  // ---------- AI agent ⇄ My reply ----------
+  // WhatsApp Business' reply-mode picker in the message box ("AI agent ▾"). To send a quick reply in a chat your AI agent
+  // is handling, switch to "My reply", send, then switch back to "AI agent".
+  const MODES = /^(AI agent|Suggestions|My reply)\b/i;
+  const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  function modeButton() {
+    const f = document.querySelector('#main footer'); if (!f) return null;
+    return [...f.querySelectorAll('button, [role="button"], [role="combobox"]')].find((b) => MODES.test((b.innerText || b.textContent || '').trim()) && vis(b)) || null;
+  }
+  const currentMode = () => { const b = modeButton(); const m = b && (b.innerText || b.textContent || '').trim().match(MODES); return m ? m[1] : ''; };
+  async function setMode(name) {
+    const b = modeButton(); if (!b) return false;
+    if (currentMode().toLowerCase() === name.toLowerCase()) return true;
+    press(b);
+    const opt = await waitFor(() => {
+      const cands = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"], [role="radio"], li, button, div[tabindex]')]
+        .filter((el) => vis(el) && !el.closest('#main footer') && new RegExp('^\\s*' + name + '\\b', 'i').test(el.innerText || el.textContent || ''));
+      return cands.sort((a, c) => (a.innerText || '').length - (c.innerText || '').length)[0];
+    }, 2500);
+    if (!opt) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false; }
+    press(opt);
+    return !!(await waitFor(() => currentMode().toLowerCase() === name.toLowerCase() || (name === 'My reply' && findComposer()), 2500));
+  }
+  // after a quick reply in an AI-agent chat: switch back once the message has gone
+  function backToAgentAfterSend(sentAlready) {
+    const t0 = Date.now(), box = findComposer();
+    const done = async () => { await sleep(600); if (await setMode('AI agent')) toast('✓ Sent – back to AI agent'); else toast('Sent – switch the box back to "AI agent" yourself', true); };
+    if (sentAlready) return done();
+    const iv = setInterval(() => {
+      const c = findComposer();
+      const empty = !c || !(c.innerText || c.textContent || '').trim();
+      const preview = document.querySelector('[role="button"][aria-label^="Send"][aria-label$="selected"]');
+      if (!document.querySelector('#main') || Date.now() - t0 > 3 * 60e3) return clearInterval(iv);     // chat changed or gave up
+      if (empty && !preview && Date.now() - t0 > 1500) { clearInterval(iv); done(); }
+    }, 700);
+  }
+
   /* ---------- send ---------- */
   let busy = false;
   async function send(reply, opt = {}) {
     if (busy) return;
-    if (!findComposer()) return toast(document.querySelector('#main footer') ? 'Your AI agent is handling this chat – switch the box to "My reply" first' : 'Open a chat first', true);
+    let wasAgent = false;
+    if (!findComposer()) {
+      if (!document.querySelector('#main footer')) return toast('Open a chat first', true);
+      const mode = currentMode();
+      if (!(await setMode('My reply')) || !findComposer()) return toast('Your AI agent is handling this chat – switch the box to "My reply" first', true);
+      wasAgent = /AI agent/i.test(mode);
+    }
     busy = true;
     try {
       // photos first: the folder prompt (first time only) needs your click to still be "fresh"
@@ -490,11 +535,12 @@
       if (autoSend() || opt.send) {
         await sleep(400);
         const btn = await waitFor(() => findSendButton(files.length > 0), 2000);
-        if (btn) { btn.click(); toast('✓ Sent: ' + reply.label); }
+        if (btn) { btn.click(); toast('✓ Sent: ' + reply.label); if (wasAgent) backToAgentAfterSend(true); }
         else toast("Couldn't find the send button. Press Enter to send", true);
-      } else toast('Ready. Press Enter to send');
+      } else { toast('Ready. Press Enter to send' + (wasAgent ? ' – it switches back to AI agent after' : '')); if (wasAgent) backToAgentAfterSend(false); }
     } catch (e) {
       console.error('[' + P + ']', e);
+      if (wasAgent) setMode('AI agent');      // something went wrong: hand the chat back to the AI agent
       toast(e && e.name === 'AbortError' ? 'Folder not chosen, so no photos sent' : 'Error: ' + e.message, true);
     } finally { busy = false; }
   }
