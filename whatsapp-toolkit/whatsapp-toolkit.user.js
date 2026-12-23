@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:10');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 16:25');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -692,13 +692,16 @@
   function parseNote(text) {
     const t = String(text || '').trim();
     if (!t || t.length > 400) return null;
-    const lines = t.split(/\n| \/ |\s\/\s/).map((l) => l.trim().replace(/^[•·●▪◦*\-–]+\s*/, '').replace(/[,;]+$/, '').trim()).filter(Boolean);
+    // also drop labels in front of the item: "Items ordered and Quantity: Porygon x1", "Item: …", "Order: …"
+    const lines = t.split(/\n| \/ |\s\/\s/).map((l) => l.trim().replace(/^[•·●▪◦*\-–]+\s*/, '').replace(/[,;]+$/, '').trim()
+      .replace(/^(?:items?(?:\s+ordered)?(?:\s+(?:and|&)\s+quantit(?:y|ies))?|orders?|ordered|products?)\s*[:\-–]\s*(?=\S)/i, '')).filter(Boolean);
     if (lines.length < 2 || lines.length > 12) return null;
     let bal = null, phone = '', name = '';
     const items = [];
     for (const l of lines) {
       const b = l.match(BAL);
       if (b) { const ns = (b[1].match(/\d+(?:\.\d+)?/g) || []).map(Number); bal = ns.reduce((s, x) => s + x, 0); continue; }
+      if (/^(?:fully\s+paid|paid(?:\s+in\s+full)?|full\s+payment(?:\s+received)?)\.?$/i.test(l)) { bal = 0; continue; }   // a line saying "Paid" = nothing left to pay
       // "Porygon x2", and also a word after the quantity: "Nemesis x1 PO" → Nemesis PO x1
       const it = l.match(/^(.{2,60}?)\s*[x×]\s*(\d{1,3})(?:\s+([a-z][a-z .\-]{0,20}))?$/i);
       if (it && !/^name\b/i.test(l)) { items.push({ item: canon(it[3] ? it[1].trim() + ' ' + it[3].trim() : it[1]), qty: +it[2] }); continue; }
@@ -862,7 +865,7 @@
       }
       if (cur && cur.at === at && cur.text === text && JSON.stringify(cur.items) === JSON.stringify(n.items) && cur.bal === n.bal && cur.name === n.name) continue;   // nothing new
       const sameOrder = cur && JSON.stringify((cur.items || []).map((i) => [canon(i.item), i.qty]).sort()) === JSON.stringify(n.items.map((i) => [canon(i.item), i.qty]).sort());
-      all[key] = { chat: title, at, text, ...n, since: sameOrder ? (cur.since || cur.at) : at };
+      all[key] = { chat: title, at, text, ...n, bal: n.bal == null && sameOrder ? cur.bal : n.bal, since: sameOrder ? (cur.since || cur.at) : at };
       lsSet(P + '-notes', all);
       found++;
     }
@@ -968,9 +971,11 @@
       // the note replaces only starting-list lines for the same items; a different item bought earlier stays an order
       const noteItems = new Set(note.items.map((it) => canon(it.item)));
       const keepBase = base.filter((o) => !noteItems.has(o.item));
+      const baseBal = base.filter((o) => noteItems.has(o.item)).reduce((t, o) => t + (+o.bal || 0), 0);
+      const nBal = note.bal == null && base.some((o) => noteItems.has(o.item)) ? baseBal : note.bal;
       byChat[k] = keepBase.concat(note.items.map((it, i) => ({
         date: base.length ? b0.date : (note.since || note.at), at: note.at, since: note.since || note.at, buyer: note.name || b0.buyer || note.chat, phone: note.phone ? '+65 ' + note.phone : (b0.phone || note.chat), chat: note.chat, key: k,
-        item: canon(it.item), qty: it.qty, bal: i === 0 ? note.bal : null, pay: note.bal == null ? '' : note.bal > 0 ? 'Deposit paid' : 'Paid in full',
+        item: canon(it.item), qty: it.qty, bal: i === 0 ? nBal : null, pay: nBal == null ? '' : nBal > 0 ? 'Deposit paid' : 'Paid in full',
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
       })));
     }
