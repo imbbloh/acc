@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 02:55');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 03:05');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => true, setListsOn: () => {} };
 
 
@@ -1583,7 +1583,8 @@
       if (want === have) return;
       // don't get in the way: not while you're typing, a menu or window is open, or right after you clicked something
       const box = document.querySelector('#main footer div[contenteditable="true"]');
-      if ((box && (box.innerText || '').trim()) || document.querySelector('[role="dialog"], [role="menu"]') || Date.now() - lastUserInput < 4000) return;
+      const popup = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.width < window.innerWidth * 0.9; });   // (WhatsApp keeps one page-wide "dialog" around)
+      if ((box && (box.innerText || '').trim()) || popup || Date.now() - lastUserInput < 4000) return;
       running = true;
       try {
         if (await apply(want)) { const a = applied(); if (want) a[key] = want; else delete a[key]; localStorage.setItem('imb-listed', JSON.stringify(a)); if (want) hooks.toast('🏷 Added to list "' + want + '"'); }
