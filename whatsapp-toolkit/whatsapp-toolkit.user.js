@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:50');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 02:35');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -973,6 +973,40 @@
 
   // every chat in your (non-archived) list: { key: {title, unread} }
   let lastList = null, listing = false;
+
+  // Archived chats, read quietly from WhatsApp Web's own saved data in this browser (no scrolling): each chat there has an
+  // "archive" flag, and the contact list maps WhatsApp's internal chat ids to phone numbers. Read-only.
+  function idbAll(db, store) { return new Promise((res, rej) => { const q = db.transaction(store, 'readonly').objectStore(store).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); }
+  async function readArchivesQuiet() {
+    let db;
+    try {
+      db = await new Promise((res, rej) => { const r = indexedDB.open('model-storage'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked')); });
+      db.onversionchange = () => db.close();
+      if (!db.objectStoreNames.contains('chat') || !db.objectStoreNames.contains('contact')) return false;
+      const [chats, contacts] = await Promise.all([idbAll(db, 'chat'), idbAll(db, 'contact')]);
+      if (!chats.length) return false;
+      const pn = {};
+      for (const c of contacts) if (c.id && /@lid$/.test(c.id) && c.phoneNumber) pn[c.id] = String(c.phoneNumber).replace(/\D/g, '').slice(-8);
+      const state = {};                                   // chatKey → archived?
+      for (const c of chats) {
+        const id = String(c.id || ''); let k = null;
+        if (/@c\.us$/.test(id)) k = id.replace(/@.*/, '').replace(/\D/g, '').slice(-8);
+        else if (/@lid$/.test(id)) k = pn[id] || null;
+        if (k && k.length === 8) state[k] = !!c.archive;
+      }
+      const arch = archivedAt(), now = Date.now(); let changed = false;
+      for (const k of new Set([...baseline().map((o) => chatKey(o.chat || o.phone)), ...Object.keys(notes())])) {
+        if (!(k in state)) continue;                      // not found: leave it as it is
+        if (state[k] && !arch[k]) { arch[k] = now; changed = true; }
+        if (!state[k] && arch[k]) { delete arch[k]; changed = true; }
+      }
+      if (changed) lsSet(P + '-archived', arch);
+      lsSet(P + '-listAt', now);
+      return true;
+    } catch (e) { console.log('[' + P + '] quiet archive check', e && e.message); return false; }
+    finally { try { db && db.close(); } catch {} }
+  }
+
   async function readChatList() {
     const pane = document.querySelector('#pane-side'); if (!pane || listing) return null;
     listing = true;
@@ -1348,20 +1382,27 @@
   async function toggle(filter) {
     st.open = filter != null ? true : !st.open; if (filter != null) { st.q = filter; st.tab = 'orders'; }
     render();
-    if (st.open && Date.now() - lsGet(P + '-listAt', 0) > 60e3) { await readChatList(); render(); }
+    if (st.open && Date.now() - lsGet(P + '-listAt', 0) > 60e3) { if (!(await readArchivesQuiet())) await readChatList(); render(); }
   }
   setInterval(() => { try { if (!scanning) scanOpenChat(); } catch (e) { console.log('[' + P + ']', e); } }, 3000);
-  // Completed orders drop off by themselves: every ~10 min, when you've been idle for 20s and aren't using the chat list,
-  // the chat list is read quietly (it scrolls back to where it was) and archived chats are marked completed.
+  // Completed orders drop off by themselves: archived chats are checked every minute from WhatsApp's own saved data,
+  // without touching the chat list.
   let lastInput = Date.now(), overList = false, checkedOnce = false;
   for (const ev of ['mousedown', 'keydown', 'wheel', 'touchstart']) document.addEventListener(ev, () => { lastInput = Date.now(); }, true);
   document.addEventListener('mouseover', (e) => { overList = !!(e.target.closest && e.target.closest('#pane-side')); }, true);
+  let quietOk = null;
   setInterval(async () => {
-    if (scanning || listing || document.hidden) return;
-    const due = !checkedOnce || Date.now() - lsGet(P + '-listAt', 0) > 10 * 60e3;      // once soon after WhatsApp opens, then every 10 min
+    if (scanning || listing) return;
+    if (quietOk !== false) {                                // every minute, in the background – nothing moves on screen
+      quietOk = await readArchivesQuiet();
+      if (quietOk) { checkedOnce = true; render(); hooks.changed(); return; }
+    }
+    if (document.hidden) return;                           // fallback: the old scrolling check, only when idle
+    const due = !checkedOnce || Date.now() - lsGet(P + '-listAt', 0) > 10 * 60e3;
     if (!due || Date.now() - lastInput < 20e3 || overList) return;
     if (await readChatList()) { checkedOnce = true; render(); hooks.changed(); }
-  }, 30e3);
+  }, 60e3);
+  setTimeout(async () => { if (await readArchivesQuiet()) { quietOk = true; checkedOnce = true; render(); hooks.changed(); } }, 8000);
   hooks.scanAll = () => { st.open = true; st.settings = true; render(); scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; }); };
   hooks.orderSettings = () => { st.open = true; st.settings = true; render(); };
   hooks.synced = () => { rereadNotes(); render(); };
