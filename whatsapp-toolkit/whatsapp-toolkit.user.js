@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:35');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:40');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -81,12 +81,12 @@
           let v, t = Math.max(l.t, r.t);
           const mv = l.v != null && r.v != null ? mergeVal(k, l.v, r.v) : null;
           if (mv != null) v = mv;
-          else if (r.v == null) v = l.v;
-          else if (l.v == null) v = r.v;
+          else if (r.v == null) v = r.t > l.t ? null : l.v;      // removed on another device after this one changed it
+          else if (l.v == null) v = l.t > r.t ? null : r.v;      // removed here after the shared copy changed (e.g. back to the default)
           else v = l.t > r.t ? l.v : r.v;                 // a device that never changed a setting takes the shared one
           if (v !== l.v) { if (v == null) localStorage.removeItem(k); else put(k, v); localChanged = true; }
           if (v !== r.v || t !== r.t) remoteChanged = true;
-          if (v != null) out[k] = { t, v };
+          out[k] = { t, v };                                  // v null = removed (kept so other devices remove it too)
           m[k] = t;
         }
         _set.call(localStorage, 'imb-sync-meta', JSON.stringify(m));
