@@ -12,8 +12,8 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 14:40');
-  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:00');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
   /* ================= SYNC BETWEEN DEVICES =================
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'imb-collect', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -405,16 +405,35 @@
     }).join('\n');
   }
   // asks only for what the reply needs → resolves with the finished text, or null if cancelled
+  // ---------- Collection message (🚚 button on the bar) ----------
+  const COLLECT_DEFAULT = "Hi{name}, thanks for your order! 😊\n*Your item is ready!* Please choose one option:\n\n🧸 *Self-collection – Woodlands (S730615)*\n• Weekdays after 8:00 pm; weekends subject to availability\n• Please bring your own bag if needed{selfpay}\n\n🚚 *Courier delivery*\n{courier}\nPlease PayNow the amount above and send me the screenshot – I'll arrange the delivery right after.\n\nJust let me know which option you prefer 👍";
+  const collectTpl = () => localStorage.getItem('imb-collect') || COLLECT_DEFAULT;
+  const moneyS = (n) => '$' + (Math.round(n * 100) / 100).toString();
+  function fillCollect(text, fee, bal, name) {
+    const lines = [];
+    if (fee > 0) lines.push('• Courier fee: *' + moneyS(fee) + '*');
+    if (bal > 0) lines.push('• Balance: *' + moneyS(bal) + '*');
+    if (fee > 0 && bal > 0) lines.push('• *Total to pay: ' + moneyS(fee + bal) + '*');
+    if (!lines.length) lines.push('• Free delivery – nothing more to pay');
+    return text.replace(/\{courier\}/g, lines.join('\n'))
+      .replace(/\{selfpay\}/g, bal > 0 ? '\n• Balance *' + moneyS(bal) + '* to be paid upon collection' : '')
+      .replace(/\{name\}/g, name ? ' ' + name : '')
+      .replace(/\{fee\}/g, moneyS(fee)).replace(/\{balance\}/g, moneyS(bal)).replace(/\{total\}/g, moneyS(fee + bal));
+  }
   function askVars(text) {
-    const need = { code: /\{code\}/.test(text), game: /\{game\}/.test(text), country: /\{country\}/.test(text) };
+    const need = { code: /\{code\}/.test(text), game: /\{game\}/.test(text), country: /\{country\}/.test(text), money: /\{(courier|selfpay|fee|balance|total)\}/.test(text) };
     text = text.replace(/\{buyer\}/g, chatName());
-    if (!need.code && !need.game && !need.country) return Promise.resolve(text);
+    const info = need.money || /\{name\}/.test(text) ? hooks.chatOrderInfo() : null;
+    if (!need.money) text = text.replace(/\{name\}/g, info && info.name ? ' ' + info.name : '');
+    if (!need.code && !need.game && !need.country && !need.money) return Promise.resolve(text);
     return new Promise((resolve) => {
       const countries = getData().countries || ['Japan'];
       const m = modal('<h2>Fill in the reply</h2>' +
         (need.code ? '<label>🔑 Game code(s), one per line</label><textarea class="c" rows="3" style="text-transform:uppercase;font-family:monospace" placeholder="XXXX-XXXX-XXXX-XXXX"></textarea>' : '') +
         (need.game ? '<label>🎮 Game title</label><input type="text" class="g">' : '') +
         (need.country ? '<label>Country</label><select class="k">' + countries.map((c) => '<option>' + esc(c) + '</option>').join('') + '</select>' : '') +
+        (need.money ? '<label>🚚 Courier fee ($) – remembered for next time</label><input type="number" min="0" step="0.5" class="fee" value="' + esc(localStorage.getItem('imb-fee') || '4') + '">' +
+          '<label>Balance to pay ($)' + (info && info.found ? ' – from this chat\'s order' : ' – no open order found in this chat') + '</label><input type="number" min="0" step="0.5" class="bal" value="' + esc(String(info ? info.bal : 0)) + '">' : '') +
         '<div class="row"><span class="hint" style="flex:1">Ctrl+Enter = continue · Esc = cancel</span><button class="x">Cancel</button><button class="primary go">Continue</button></div>');
       const done = (v) => { m.remove(); resolve(v); };
       const go = () => {
@@ -422,6 +441,11 @@
         if (need.code) { const codes = m.querySelector('.c').value.split(/\n+/).map((x) => x.trim()).filter(Boolean); if (!codes.length) return m.querySelector('.c').focus(); t = fillCodes(t, codes); }
         if (need.game) t = t.replace(/\{game\}/g, m.querySelector('.g').value.trim());
         if (need.country) t = t.replace(/\{country\}/g, m.querySelector('.k').value);
+        if (need.money) {
+          const fee = Math.max(0, parseFloat(m.querySelector('.fee').value) || 0), bal = Math.max(0, parseFloat(m.querySelector('.bal').value) || 0);
+          localStorage.setItem('imb-fee', String(fee));
+          t = fillCollect(t, fee, bal, info && info.name);
+        }
         done(t);
       };
       m.querySelector('.go').onclick = go;
@@ -514,6 +538,7 @@
         : '<label>Photos</label><div class="hint">' + cached + ' of ' + names.length + ' photos added on this device. Tap a photo name to choose its picture (from Photos or Files), or add several at once from Files – they match by file name.</div>' +
           '<div class="plist">' + (await Promise.all(names.map(async (n) => '<button class="ph' + ((await idbGet('file:' + n)) ? ' ok' : '') + '" data-n="' + esc(n) + '">' + ((await idbGet('file:' + n)) ? '✓ ' : '+ ') + esc(n) + '</button>'))).join('') + '</div>' +
           '<div class="row"><button class="many">Add several from Files…</button></div>') +
+      '<label>🚚 Collection message</label><textarea class="coll" rows="7" style="width:100%;font-size:12.5px">' + esc(collectTpl()) + '</textarea><div class="hint">{name} = buyer\'s name · {courier} = courier fee / balance / total lines · {selfpay} = balance line for self-collection (left out when fully paid). <a href="#" class="collrst">Reset to default</a></div>' +
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
       '<label>Sync between devices</label>' + (SYNC.on()
@@ -532,6 +557,8 @@
     m.querySelector('.ordset').onclick = () => { m.remove(); hooks.orderSettings(); };
     const ex = m.querySelector('.excl');
     if (ex) ex.onclick = () => { const t = hooks.chatTitle(), on = !hooks.isExcluded(t); hooks.setExcluded(t, on); toast(on ? '🚫 This chat is excluded from orders' : '✓ This chat counts as orders again'); openSettings(); };
+    m.querySelector('.coll').onchange = (e) => { const v = e.target.value.trim(); if (v && v !== COLLECT_DEFAULT) localStorage.setItem('imb-collect', v); else localStorage.removeItem('imb-collect'); toast('✓ Collection message saved'); };
+    m.querySelector('.collrst').onclick = (e) => { e.preventDefault(); localStorage.removeItem('imb-collect'); m.querySelector('.coll').value = COLLECT_DEFAULT; toast('Collection message reset'); };
     m.querySelector('.pins').onchange = (e) => { localStorage.setItem('imb-pins', JSON.stringify(e.target.value.split(',').map((x) => x.trim().replace(/^\//, '')).filter(Boolean))); hooks.changed(); };
     m.querySelector('.auto').onchange = (e) => lsSet(P + '-autosend', e.target.checked);
     m.querySelector('.cls').onclick = () => m.remove();
@@ -564,7 +591,7 @@
   }
 
   hooks.toast = toast;
-  return { getData, send, openSettings, toast };
+  return { getData, send, openSettings, toast, collect: () => send({ text: collectTpl(), files: [] }) };
   })();
 
   /* ================= ORDERS ================= */
@@ -1204,7 +1231,8 @@
   #${B}-bar{position:fixed;z-index:900;display:none;align-items:center;gap:5px;background:#fff;border:1px solid #e9edef;border-radius:12px;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.08);font:12px/1.3 -apple-system,Segoe UI,Roboto,sans-serif}
   #${B}-bar button{font:inherit;cursor:pointer;border:0;border-radius:9px;padding:4px 10px;font-weight:700;white-space:nowrap}
   #${B}-bar .rep{background:#111b21;color:#fff}
-  #${B}-bar .pin:hover,#${B}-bar .rep:hover{filter:brightness(.92)}
+  #${B}-bar .col{background:#e0f2fe;color:#075985}
+  #${B}-bar .pin:hover,#${B}-bar .rep:hover,#${B}-bar .col:hover{filter:brightness(.92)}
   #${B}-bar .sp{width:1px;height:16px;background:#e9edef;margin:0 2px}
   #${B}-bar .chip{background:#fef3c7;color:#92400e;max-width:260px;overflow:hidden;text-overflow:ellipsis}
   #${B}-bar .chip.paid{background:#dcfce7;color:#166534}
@@ -1229,6 +1257,14 @@
   let menuOpen = false, menuSel = 0, slashSel = 0, sig = '';
   // open orders = chats with an order that isn't completed (one buyer's chat = one order, however many items)
   const openItems = () => new Set(ORD.allOrders().filter((o) => !o.done).map((o) => o.key)).size;
+  // this chat's buyer name and open balance, for the Collection message
+  hooks.chatOrderInfo = () => {
+    const title = ORD.openChatTitle(); if (!title) return null;
+    const k = ORD.chatKey(title);
+    const os = ORD.allOrders().filter((o) => !o.done && o.key === k);
+    const nm = (os.find((o) => o.buyer && !/^\+?\d[\d\s]+$/.test(o.buyer)) || {}).buyer || '';
+    return { found: os.length > 0, bal: os.reduce((s, o) => s + (+o.bal || 0), 0), name: nm.split(/\s+/)[0] ? nm.replace(/\s*\(.*\)\s*/, '').trim() : '' };
+  };
   function chatOrder() {
     const title = ORD.openChatTitle(); if (!title) return null;
     const k = ORD.chatKey(title);
@@ -1247,6 +1283,7 @@
         const t = e.target.closest('button'); if (!t) return;
         if (t.classList.contains('rep')) { menuOpen = !menuOpen; menuSel = 0; drawMenu(); }
         else if (t.classList.contains('pin')) { const r = byKey(t.dataset.k); if (r) QR.send(r); }
+        else if (t.classList.contains('col')) QR.collect();
         else if (t.classList.contains('chip')) ORD.toggle(t.dataset.q);
         else if (t.classList.contains('ord')) ORD.toggle();
         else if (t.classList.contains('gear')) QR.openSettings();
@@ -1304,7 +1341,8 @@
     if (force || s !== sig) {
       sig = s;
       const pinHtml = pins().map(byKey).filter(Boolean).map((r) => '<button class="pin" data-k="' + escB(r.key) + '" style="background:' + escB(r.color || '#f0f2f5') + ';color:' + escB(r.textColor || '#111b21') + '" title="' + escB(String(r.text).slice(0, 200)) + '">' + escB(r.label) + '</button>').join('');
-      bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' + pinHtml + '<span class="sp"></span>' +
+      bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' + pinHtml +
+        '<button class="col" title="Items ready: self-collection or courier (fills in the courier fee and this buyer\'s balance)">🚚 Collection</button><span class="sp"></span>' +
         (co ? '<button class="chip' + (co.paid ? ' paid' : '') + '" data-q="' + escB(co.title) + '" title="This chat\'s open order – click to see it">📦 ' + escB(co.text) + '</button>' : '') +
         '<button class="ord" title="' + n + ' open order' + (n === 1 ? '' : 's') + ' (one per buyer chat) – click for the overview">📦 ' + n + '</button><button class="gear" title="Reply settings">⚙</button>';
     }
