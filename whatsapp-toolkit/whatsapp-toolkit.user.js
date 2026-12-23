@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:15');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 17:25');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -873,7 +873,9 @@
   // an earlier version took "update you with the tracking number" as shipped (no courier saved): undo those marks
   try { const sh = shipped(); let ch = false; for (const v of Object.values(sh)) if (!v.via && !v.void) { v.void = true; ch = true; } if (ch) lsSet(P + '-shipped', sh); } catch {}
   // "Your item is ready!" (not "will update once items are ready")
-  const READY = /\byour\s+items?\s+(?:is|are)\s+ready\b|self-collection[\s\S]*courier\s+delivery/i;
+  // "Your item is ready (for collection)!" – not "once your items are ready", and not a message that only mentions
+  // self-collection or courier delivery as later options
+  const READY = /(?<!(?:once|when|until|after|if|before)\s+)\byour\s+items?\s+(?:is|are)\s+(?:now\s+)?ready\b|please\s+choose\s+one\s+option[\s\S]{0,200}self-collection/i;
   const readyAt = () => lsGet(P + '-ready', {});
   const DELIVERY = /confirm\s+(?:the\s+)?(?:above\s+)?details\s+for\s+delivery|we\s+will\s+pack\s+and\s+update/i;
   const ADDRESS = /\b(?:blk|block)\s*\d+|\bS\s?\d{6}\b|singapore\s+\d{6}\b|#\d{1,3}-\d{1,5}\b/i;     // a Singapore delivery address
@@ -928,6 +930,7 @@
         if (!cur || cur.at < at0) { dv[key] = { at: at0 }; lsSet(P + '-delivery', dv); found++; }
         if (!ADDRESS.test(noOwnAddr) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
       }
+      { const rd = readyAt(); if (m0 && rd[key] && !rd[key].void && rd[key].at === at0 && !READY.test(allText)) { rd[key].void = true; lsSet(P + '-ready', rd); found++; } }   // marked by an older, looser rule
       // your "ready for collection" message (🚚 Collection) → order status Ready
       if (READY.test(allText)) {
         const rd = readyAt(), cur = rd[key];
@@ -1079,7 +1082,7 @@
         const byShip = !!sh && !sh.void && sh.at >= Math.min(o.since || o.at, orderTime(o) || o.at);
         const start = Math.min(o.since || o.at, orderTime(o) || o.at);
         const dAt = dlv[k] && dlv[k].at >= start ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;   // the later choice wins
-        out.push({ ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
+        out.push({ ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
       }
     }
     return out;
