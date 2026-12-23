@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:20');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:25');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -1357,8 +1357,8 @@
     if (force || s !== sig) {
       sig = s;
       const pinHtml = pins().map(byKey).filter(Boolean).map((r) => '<button class="pin" data-k="' + escB(r.key) + '" style="background:' + escB(r.color || '#f0f2f5') + ';color:' + escB(r.textColor || '#111b21') + '" title="' + escB(String(r.text).slice(0, 200)) + '">' + escB(r.label) + '</button>').join('');
-      bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' + pinHtml +
-        '<button class="col" title="Items ready: self-collection or courier (fills in the courier fee and this buyer\'s balance)">🚚 Collection</button><span class="sp"></span>' +
+      bar.innerHTML = '<button class="rep" title="All replies (or type / in the message box)">⚡ Replies ' + (menuOpen ? '▾' : '▴') + '</button>' +
+        '<button class="col" title="Items ready: self-collection or courier (fills in the courier fee and this buyer\'s balance)">🚚 Collection</button>' + pinHtml + '<span class="sp"></span>' +
         (co ? '<button class="chip' + (co.paid ? ' paid' : '') + '" data-q="' + escB(co.title) + '" title="This chat\'s open order – click to see it">📦 ' + escB(co.text) + '</button>' : '') +
         '<button class="ord" title="' + n + ' open order' + (n === 1 ? '' : 's') + ' (one per buyer chat) – click for the overview">📦 ' + n + '</button><button class="gear" title="Reply settings">⚙</button>';
     }
