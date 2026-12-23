@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-22 00:30');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 14:40');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {} };
 
 
@@ -1020,12 +1020,20 @@
 
   // short display names: drop the words every item shares ("Keychain", "Plush" …)
   const shortItem = (x) => String(x).replace(/\s+(Keychain|Plush|Model|PS5 empty box \+ poster)$/i, '').replace(/^Blind Box Pikachu Christmas /i, 'Blind Box ');
+  // when the order was placed: the order date (local day) if known, otherwise when the note was sent
+  const orderTime = (o) => {
+    if (typeof o.date === 'number') return o.date;
+    const d = String(o.date || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const t = d ? new Date(+d[1], +d[2] - 1, +d[3]).getTime() : 0;
+    return t && o.at && o.at >= t && o.at - t < 864e5 ? o.at : (t || o.at || 0);   // same day as the note: the note's exact time
+  };
   // one entry per buyer chat: their items, total balance, earliest date
   function byBuyer(list) {
     const m = new Map();
     for (const o of list) {
       if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, notes: [] });
       const b = m.get(o.key);
+      b.ot = Math.min(b.ot || Infinity, orderTime(o));
       b.items.push({ item: o.item, qty: +o.qty || 0 }); b.bal += +o.bal || 0; b.at = Math.max(b.at || 0, o.at || 0);
       if (o.note && o.note !== 'Same order') b.notes.push(o.note);
     }
@@ -1076,7 +1084,7 @@
       body = [...g.entries()].map(([k, os]) => ({ k, os, qty: os.reduce((s, o) => s + (+o.qty || 0), 0) }))
         .sort((a, b) => b.qty - a.qty || a.k.localeCompare(b.k)).map((x) => {
           const ex = st.expanded.has(x.k) || (q && g.size <= 3);
-          const bs = byBuyer(x.os).sort((a, b) => a.at - b.at);
+          const bs = byBuyer(x.os).sort((a, b) => a.ot - b.ot);       // earliest order first
           return '<div class="it' + (ex ? ' open' : '') + '"><div class="ih" data-g="' + esc(x.k) + '">' +
             '<span class="nm">' + esc(x.k) + '<small>' + bs.length + ' buyer' + (bs.length > 1 ? 's' : '') + '</small></span>' +
             (st.merge ? (st.merge === x.k ? '<span class="mg on" data-mg="">Cancel</span>' : '<span class="mg tgt">Merge here</span>') : '<span class="mg" data-mg="' + esc(x.k) + '" title="Same item under another name? Merge it into another item">⇄ Merge</span>') +
@@ -1084,7 +1092,7 @@
             (ex ? '<div class="buyers">' + bs.map((b) => buyerLine(b, b.items.reduce((s, i) => s + i.qty, 0))).join('') + '</div>' : '') + '</div>';
         }).join('') || '<div class="empty">No open orders' + (q ? ' match' : '') + '</div>';
     } else {
-      body = byBuyer(list).sort((a, b) => (st.tab === 'done' ? (b.doneAt || 0) - (a.doneAt || 0) : b.at - a.at)).map(buyerCard).join('') || '<div class="empty">Nothing here</div>';
+      body = byBuyer(list).sort((a, b) => (st.tab === 'done' ? (b.doneAt || 0) - (a.doneAt || 0) : a.ot - b.ot)).map(buyerCard).join('') || '<div class="empty">Nothing here</div>';
     }
     const buyers = new Set(active.map((o) => o.key)).size, bal = active.reduce((s, o) => s + (+o.bal || 0), 0);
     const listAt = lsGet(P + '-listAt', 0);
