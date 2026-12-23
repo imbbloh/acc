@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:05');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-23 15:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'imb-collect', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -420,12 +420,15 @@
       .replace(/\{name\}/g, name ? ' ' + name : '')
       .replace(/\{fee\}/g, moneyS(fee)).replace(/\{balance\}/g, moneyS(bal)).replace(/\{total\}/g, moneyS(fee + bal));
   }
-  function askVars(text) {
+  function askVars(text, quick) {
     const need = { code: /\{code\}/.test(text), game: /\{game\}/.test(text), country: /\{country\}/.test(text), money: /\{(courier|selfpay|fee|balance|total)\}/.test(text) };
     text = text.replace(/\{buyer\}/g, chatName());
     const info = need.money || /\{name\}/.test(text) ? hooks.chatOrderInfo() : null;
     if (!need.money) text = text.replace(/\{name\}/g, info && info.name ? ' ' + info.name : '');
     if (!need.code && !need.game && !need.country && !need.money) return Promise.resolve(text);
+    // straight away: last courier fee + this chat's balance, no box (only when the chat has an open order)
+    if (quick && need.money && !need.code && !need.game && !need.country && info && info.found)
+      return Promise.resolve(fillCollect(text, Math.max(0, parseFloat(localStorage.getItem('imb-fee') || '4') || 0), info.bal, info.name));
     return new Promise((resolve) => {
       const countries = getData().countries || ['Japan'];
       const m = modal('<h2>Fill in the reply</h2>' +
@@ -457,7 +460,7 @@
 
   /* ---------- send ---------- */
   let busy = false;
-  async function send(reply) {
+  async function send(reply, opt = {}) {
     if (busy) return;
     if (!findComposer()) return toast(document.querySelector('#main footer') ? 'Your AI agent is handling this chat – switch the box to "My reply" first' : 'Open a chat first', true);
     busy = true;
@@ -465,7 +468,7 @@
       // photos first: the folder prompt (first time only) needs your click to still be "fresh"
       let files = [];
       if ((reply.files || []).length) files = await readPhotos(reply.files);
-      const text = await askVars(reply.text || '');
+      const text = await askVars(reply.text || '', opt.quick);
       if (text == null) return;
       const composer = findComposer();
       if (!composer) return toast('Open a chat first', true);
@@ -483,7 +486,7 @@
         await insertText(composer, text);
       }
 
-      if (autoSend()) {
+      if (autoSend() || opt.send) {
         await sleep(400);
         const btn = await waitFor(() => findSendButton(files.length > 0), 2000);
         if (btn) { btn.click(); toast('✓ Sent: ' + reply.label); }
@@ -538,7 +541,8 @@
         : '<label>Photos</label><div class="hint">' + cached + ' of ' + names.length + ' photos added on this device. Tap a photo name to choose its picture (from Photos or Files), or add several at once from Files – they match by file name.</div>' +
           '<div class="plist">' + (await Promise.all(names.map(async (n) => '<button class="ph' + ((await idbGet('file:' + n)) ? ' ok' : '') + '" data-n="' + esc(n) + '">' + ((await idbGet('file:' + n)) ? '✓ ' : '+ ') + esc(n) + '</button>'))).join('') + '</div>' +
           '<div class="row"><button class="many">Add several from Files…</button></div>') +
-      '<label>🚚 Collection message</label><textarea class="coll" rows="7" style="width:100%;font-size:12.5px">' + esc(collectTpl()) + '</textarea><div class="hint">{name} = buyer\'s name · {courier} = courier fee / balance / total lines · {selfpay} = balance line for self-collection (left out when fully paid). <a href="#" class="collrst">Reset to default</a></div>' +
+      '<label>🚚 Collection message</label><label style="font-weight:normal"><input type="checkbox" class="collauto"' + (lsGet('imb-collect-auto', false) ? ' checked' : '') + '> Send straight away when I click 🚚 Collection (uses the last courier fee and the buyer\'s balance; if the chat has no open order, it still asks first)</label>' +
+      '<textarea class="coll" rows="7" style="width:100%;font-size:12.5px">' + esc(collectTpl()) + '</textarea><div class="hint">{name} = buyer\'s name · {courier} = courier fee / balance / total lines · {selfpay} = balance line for self-collection (left out when fully paid). <a href="#" class="collrst">Reset to default</a></div>' +
       '<label>Pinned on the bar</label><input type="text" class="pins" value="' + esc((JSON.parse(localStorage.getItem('imb-pins') || 'null') || ['pay', 'sp']).join(', ')) + '"><div class="hint">Shortcuts of the replies to show as buttons, e.g. pay, sp, redeem</div>' + '<label>Replies</label><div class="hint">' + d.pills.length + ' buttons, ' + d.faqs.length + ' answers. To update them after editing in Carousell: Carousell ⚙ → Export, then Import that file here.</div>' +
       '<div class="row"><button class="imp">Import Carousell export…</button><button class="rst">Reset to built-in replies</button></div>' +
       '<label>Sync between devices</label>' + (SYNC.on()
@@ -557,6 +561,7 @@
     m.querySelector('.ordset').onclick = () => { m.remove(); hooks.orderSettings(); };
     const ex = m.querySelector('.excl');
     if (ex) ex.onclick = () => { const t = hooks.chatTitle(), on = !hooks.isExcluded(t); hooks.setExcluded(t, on); toast(on ? '🚫 This chat is excluded from orders' : '✓ This chat counts as orders again'); openSettings(); };
+    m.querySelector('.collauto').onchange = (e) => { lsSet('imb-collect-auto', e.target.checked); };
     m.querySelector('.coll').onchange = (e) => { const v = e.target.value.trim(); if (v && v !== COLLECT_DEFAULT) localStorage.setItem('imb-collect', v); else localStorage.removeItem('imb-collect'); toast('✓ Collection message saved'); };
     m.querySelector('.collrst').onclick = (e) => { e.preventDefault(); localStorage.removeItem('imb-collect'); m.querySelector('.coll').value = COLLECT_DEFAULT; toast('Collection message reset'); };
     m.querySelector('.pins').onchange = (e) => { localStorage.setItem('imb-pins', JSON.stringify(e.target.value.split(',').map((x) => x.trim().replace(/^\//, '')).filter(Boolean))); hooks.changed(); };
@@ -591,7 +596,8 @@
   }
 
   hooks.toast = toast;
-  return { getData, send, openSettings, toast, collect: () => send({ text: collectTpl(), files: [] }) };
+  const collectNow = () => lsGet('imb-collect-auto', false);
+  return { getData, send, openSettings, toast, collect: () => send({ text: collectTpl(), files: [], label: 'Collection' }, collectNow() ? { quick: true, send: true } : {}) };
   })();
 
   /* ================= ORDERS ================= */
