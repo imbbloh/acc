@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 03:20');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 22:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-delivery' || k === 'wor-collect') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-delivery' || k === 'wor-collect') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
       return null;
     }
@@ -737,6 +737,10 @@
   const archivedAt = () => lsGet(P + '-archived', {});      // { chatKey: when first seen missing from your chat list }
   const aliasText = () => lsGet(P + '-aliases', DEFAULT_ALIASES);
   const excluded = () => lsGet(P + '-excluded', {});        // { chatKey: chat title } – chats you've taken out of the orders
+  const manual = () => lsGet(P + '-manual', {});           // { id: { chat, buyer, items:[{item,qty}], bal, date, at, del? } } – orders you added by hand
+  const statusSet = () => lsGet(P + '-status', {});        // { chatKey: { s, at } } – status you set by hand (a newer automatic one wins)
+  function setStatus(key, s) { const m = statusSet(); m[key] = { s, at: Date.now() }; lsSet(P + '-status', m); }
+  function saveManual(id, o) { const m = manual(); m[id] = { ...o, at: Date.now() }; lsSet(P + '-manual', m); }
   function setExcluded(key, title, on) { const ex = excluded(); if (on) ex[key] = title || key; else delete ex[key]; lsSet(P + '-excluded', ex); }
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1113,18 +1117,33 @@
         note: i === 0 ? note.text.replace(/\n/g, ' / ').slice(0, 140) : 'Same order', src: note.ai ? 'ai' : 'note',
       })));
     }
-    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt(), clt = collectAt();
+    for (const [id, m] of Object.entries(manual())) {
+      if (m.del || !(m.items || []).length) continue;
+      const k = chatKey(m.chat);
+      (byChat[k] = byChat[k] || []).push(...m.items.map((it, i) => ({
+        date: m.date || m.at, at: m.at, since: m.at, buyer: m.buyer || m.chat, phone: digits(m.chat).length >= 8 ? m.chat : '', chat: m.chat, key: k, mid: id,
+        item: canon(it.item), qty: it.qty, bal: i === 0 ? (+m.bal || 0) : null, pay: +m.bal > 0 ? 'Deposit paid' : 'Paid in full',
+        note: i === 0 ? 'Added by hand' : 'Same order', src: 'manual',
+      })));
+    }
+    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt(), clt = collectAt(), sts = statusSet();
     for (const [k, os] of Object.entries(byChat)) {
       if (ex[k]) continue;
       const doneAt = arch[k], sh = shp[k];
       for (const o of os) {
         const byShip = !!sh && !sh.void && sh.at >= Math.min(o.since || o.at, orderTime(o) || o.at);
-        const start = Math.min(o.since || o.at, orderTime(o) || o.at);
+        const start = o.src === 'manual' ? o.since : Math.min(o.since || o.at, orderTime(o) || o.at);
         // Delivery only after you've told the buyer the item is ready (an address in the order note is just their preference);
         // a booked collection slot counts on its own. The later choice wins.
         const rAt = rdy[k] && !rdy[k].void && rdy[k].at >= start ? rdy[k].at : 0;
         const dAt = rAt && dlv[k] && dlv[k].at >= rAt ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;
-        out.push({ ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' });
+        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '' };
+        // a status you set by hand holds until something newer happens (a new order, or a newer message / archive)
+        const ov = sts[k], autoAt = Math.max(start, rAt, dAt, cAt, byShip ? sh.at : 0, doneAt && doneAt >= start ? doneAt : 0);
+        if (ov && ov.s && ov.s !== 'auto' && ov.at >= autoAt) {
+          Object.assign(r, { ready: ov.s !== 'open', collect: ov.s === 'collect' ? 'set by hand' : '', delivery: ov.s === 'delivery', done: ov.s === 'shipped' || ov.s === 'done', doneAt: ov.at, via: ov.s === 'shipped' ? 'shipped' : '', manualStatus: ov.s });
+        }
+        out.push(r);
       }
     }
     return out;
@@ -1214,7 +1233,14 @@
   #${P} .card li:first-child{border-top:0}
   #${P} .card .q{display:inline-block;min-width:26px;font-weight:700}
   #${P} .card .note{background:#f7f8fa;border-radius:8px;padding:6px 8px;color:#54656f;font-size:12px;margin-bottom:8px;white-space:pre-wrap}
-  #${P} .card .acts{display:flex;gap:6px}
+  #${P} .card .acts{display:flex;gap:6px;flex-wrap:wrap}
+  #${P} .card .stl{font-size:12px;color:#667781;margin:2px 0 4px} #${P} .card .stl small{color:#8696a0}
+  #${P} .card .sts{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px} #${P} .card .sts .ic{font-size:12px;padding:3px 8px}
+  #${P} .card .sts .ic.on{background:#00a884;color:#fff}
+  #${P} .addf label{display:block;font-size:12px;color:#667781;margin:8px 0 3px}
+  #${P} .addf input,#${P} .addf textarea{width:100%;box-sizing:border-box;border:1px solid #d1d7db;border-radius:6px;padding:5px 7px;font:inherit}
+  #${P} .addf .two{display:flex;gap:8px} #${P} .addf .two>span{flex:1} #${P} .addf .acts{margin-top:10px}
+  #${P} .ic.pri{background:#00a884;color:#fff}
   #${P} .exc{opacity:.35;cursor:pointer;margin-left:4px;font-size:12px}#${P} .exc:hover{opacity:1}
   #${P} .b{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer}
   #${P} .b:hover{background:#d9fdd3}
@@ -1232,7 +1258,7 @@
   document.head.appendChild(css);
 
   /* ---------- panel ---------- */
-  const st = { open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '', who: '' };
+  const st = { adding: null, open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '', who: '' };
   const payClass = (o) => o.done ? 'p-done' : /full/i.test(o.pay) ? 'p-full' : /deposit/i.test(o.pay) ? 'p-dep' : 'p-unk';
   const payShort = (o) => o.done ? 'Completed' : /full/i.test(o.pay) ? 'Paid' : /deposit/i.test(o.pay) ? 'Deposit' : o.pay ? 'Paid ?' : 'Check';
 
@@ -1249,8 +1275,9 @@
   function byBuyer(list) {
     const m = new Map();
     for (const o of list) {
-      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, ready: o.ready, delivery: o.delivery, collect: o.collect, notes: [] });
+      if (!m.has(o.key)) m.set(o.key, { key: o.key, buyer: o.buyer || o.phone, phone: o.phone, chat: o.chat || o.phone, items: [], bal: 0, at: o.at, date: o.date, done: o.done, doneAt: o.doneAt, via: o.via, ready: o.ready, delivery: o.delivery, collect: o.collect, notes: [], mids: new Set(), ms: o.manualStatus || '' });
       const b = m.get(o.key);
+      if (o.mid) b.mids.add(o.mid);
       b.ot = Math.min(b.ot || Infinity, orderTime(o));
       b.items.push({ item: o.item, qty: +o.qty || 0 }); b.bal += +o.bal || 0; b.at = Math.max(b.at || 0, o.at || 0);
       if (o.note && o.note !== 'Same order') b.notes.push(o.note);
@@ -1258,7 +1285,7 @@
     return [...m.values()];
   }
   const itemsText = (b) => b.items.map((i) => shortItem(i.item) + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ');
-  const balTag = (b) => (!b.done && b.collect ? '<span class="tag t-ready" title="Self-collection: ' + esc(b.collect) + '">Collection</span> ' : !b.done && b.delivery ? '<span class="tag t-dlv" title="Courier delivery – waiting for tracking">Delivery</span> ' : !b.done && b.ready ? '<span class="tag t-ready" title="Ready-for-collection message sent">Ready</span> ' : '') + (b.done ? '<span class="tag t-done">' + (b.via ? 'Shipped · ' + esc(b.via) : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>');
+  const balTag = (b) => (!b.done && b.collect ? '<span class="tag t-ready" title="Self-collection: ' + esc(b.collect) + '">Collection</span> ' : !b.done && b.delivery ? '<span class="tag t-dlv" title="Courier delivery – waiting for tracking">Delivery</span> ' : !b.done && b.ready ? '<span class="tag t-ready" title="Ready-for-collection message sent">Ready</span> ' : '') + (b.done ? '<span class="tag t-done">' + (b.via && b.via !== 'shipped' ? 'Shipped · ' + esc(b.via) : b.via ? 'Shipped' : 'Completed') + '</span>' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>');
   const attrs = (b) => ' data-key="' + esc(b.key) + '" data-chat="' + esc(b.chat) + '" data-phone="' + esc(b.phone) + '" data-name="' + esc(b.buyer) + '"';
   // a buyer in the Open orders / Completed lists: name and balance, items underneath
   function buyerCard(b) {
@@ -1276,7 +1303,23 @@
       '<div class="sub">' + esc(b.phone) + (b.date ? ' · ordered ' + esc(fmtDate(b.date)) : '') + '</div>' +
       '<ul>' + b.items.map((i) => '<li><span class="q">' + i.qty + '×</span> ' + esc(i.item) + '</li>').join('') + '</ul>' +
       (b.notes.length ? '<div class="note">' + esc(b.notes[0].replace(/(\s*\/\s*)+/g, ' · ')) + '</div>' : '') +
-      '<div class="acts"><button class="ic" data-a="openchat">Open chat</button><button class="ic" data-ex="' + esc(b.key) + '" data-title="' + esc(b.chat) + '">🚫 Not an order</button></div></div>';
+      '<div class="stl">Status' + (b.ms ? ' <small>(set by hand)</small>' : '') + '</div><div class="sts">' + [['open', 'Open'], ['ready', 'Ready'], ['collect', 'Collection'], ['delivery', 'Delivery'], ['shipped', 'Shipped'], ['done', 'Completed'], ['auto', '↺ Auto']]
+        .map(([s, l]) => '<button class="ic' + (b.ms === s ? ' on' : '') + '" data-st="' + s + '" title="' + (s === 'auto' ? 'Go back to the status the script detects' : 'Set this order to ' + l) + '">' + l + '</button>').join('') + '</div>' +
+      '<div class="acts"><button class="ic" data-a="openchat">Open chat</button><button class="ic" data-a="add" title="Add another order for this buyer">➕ Add order</button>' +
+      [...b.mids].map((id) => '<button class="ic" data-a="edit" data-id="' + esc(id) + '" title="Edit the order you added by hand">✏️ Edit</button><button class="ic" data-a="del" data-id="' + esc(id) + '" title="Delete the order you added by hand">🗑</button>').join('') +
+      '<button class="ic" data-ex="' + esc(b.key) + '" data-title="' + esc(b.chat) + '">🚫 Not an order</button></div></div>';
+  }
+  // add / edit an order by hand (for chats whose older messages WhatsApp Web can't load)
+  function addForm(f) {
+    const d = new Date(f.date || Date.now()), ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return '<div class="who"><button class="ic back" data-a="cancel">← Back</button></div><div class="card addf">' +
+      '<b>' + (f.id ? 'Edit order' : 'Add an order by hand') + '</b>' +
+      '<label>Chat (name or number as shown in WhatsApp)</label><input class="f-chat" value="' + esc(f.chat || '') + '">' +
+      '<label>Buyer name</label><input class="f-name" value="' + esc(f.buyer || '') + '" placeholder="optional">' +
+      '<label>Items – one per line, e.g. Nemesis PO x2</label><textarea class="f-items" rows="3">' + esc((f.items || []).map((i) => i.item + ' x' + i.qty).join('\n')) + '</textarea>' +
+      '<div class="two"><span><label>Balance to pay $</label><input class="f-bal" type="number" min="0" step="0.5" value="' + esc(f.bal || 0) + '"></span>' +
+      '<span><label>Order date</label><input class="f-date" type="date" value="' + ds + '"></span></div>' +
+      '<div class="acts"><button class="ic pri" data-a="savead" data-id="' + esc(f.id || '') + '">Save order</button><button class="ic" data-a="cancel">Cancel</button></div></div>';
   }
 
   function render() {
@@ -1295,7 +1338,8 @@
 
     let body;
     const who = st.who && byBuyer(all.filter((o) => o.key === st.who))[0];
-    if (who) body = buyerDetail(who);
+    if (st.adding) body = addForm(st.adding);
+    else if (who) body = buyerDetail(who);
     else if (st.tab === 'items') {
       const g = new Map();
       for (const o of list) { if (!g.has(o.item)) g.set(o.item, []); g.get(o.item).push(o); }
@@ -1316,7 +1360,7 @@
     const listAt = lsGet(P + '-listAt', 0);
 
     pn.innerHTML =
-      '<div class="hd"><b>📦 Orders</b><button class="ic" data-a="copy" title="Copy item totals (open orders) for your supplier order">📋 Copy totals</button><button class="ic" data-a="set" title="Settings">⚙</button><button class="ic" data-a="x" title="Close">✕</button></div>' +
+      '<div class="hd"><b>📦 Orders</b><button class="ic" data-a="add" title="Add an order by hand (for chats the script cannot read)">➕ Add</button><button class="ic" data-a="copy" title="Copy item totals (open orders) for your supplier order">📋 Copy totals</button><button class="ic" data-a="set" title="Settings">⚙</button><button class="ic" data-a="x" title="Close">✕</button></div>' +
       (st.settings ? '<div class="set">' +
         '<div><b>Scan all chats</b> opens each chat in your list (unread ones are skipped so they stay unread) and picks up order notes – use it for notes sent from your phone.</div>' +
         '<div style="display:flex;gap:6px;align-items:center"><button class="ic" data-a="scan"' + (scanning ? ' disabled' : '') + '>🔄 Scan all chats</button><span class="prog">' + esc(st.progress) + '</span></div>' +
@@ -1343,6 +1387,32 @@
         const act = a.dataset.a;
         if (act === 'x') { st.open = false; render(); }
         else if (act === 'all') { st.who = ''; render(); }
+        else if (act === 'add') {
+          const c = pn.querySelector('.card'), cur = c ? { chat: c.dataset.chat, buyer: c.dataset.name } : { chat: openChatTitle() || '' };
+          st.adding = { ...cur, items: [], bal: 0, date: Date.now() }; render(); pn.querySelector('.bd').scrollTop = 0;
+          const f = pn.querySelector(cur.chat ? '.f-items' : '.f-chat'); if (f) f.focus();
+        }
+        else if (act === 'edit') { const m = manual()[a.dataset.id]; if (m) { st.adding = { ...m, id: a.dataset.id }; render(); } }
+        else if (act === 'del') {
+          if (!a.dataset.sure) { a.dataset.sure = '1'; a.textContent = 'Delete?'; return; }
+          saveManual(a.dataset.id, { ...manual()[a.dataset.id], del: true }); render(); toast('Order deleted');
+        }
+        else if (act === 'cancel') { st.adding = null; render(); }
+        else if (act === 'savead') {
+          const v = (c) => pn.querySelector(c).value.trim();
+          const chat = v('.f-chat'); if (!chat) { toast('Type the chat name or number', true); return pn.querySelector('.f-chat').focus(); }
+          const items = v('.f-items').split(/\n+/).map((l) => l.replace(/^[\s•*\-–]+/, '').trim()).filter(Boolean).map((l) => {
+            let m = l.match(/^(.*?)\s*[x×]\s*(\d+)$/i) || l.match(/^(.*?)\s+(\d+)$/); if (m) return { item: m[1].trim(), qty: +m[2] };
+            m = l.match(/^(\d+)\s*[x×]?\s+(.+)$/i); if (m) return { item: m[2].trim(), qty: +m[1] };
+            return { item: l, qty: 1 };
+          });
+          if (!items.length) { toast('Add at least one item', true); return pn.querySelector('.f-items').focus(); }
+          const dp = v('.f-date').split('-'), date = dp.length === 3 ? new Date(+dp[0], +dp[1] - 1, +dp[2], 12).getTime() : Date.now();
+          const id = a.dataset.id || 'm' + Date.now().toString(36);
+          saveManual(id, { chat, buyer: v('.f-name'), items, bal: Math.max(0, parseFloat(v('.f-bal')) || 0), date });
+          const k = chatKey(chat); if (excluded()[k]) setExcluded(k, '', false);
+          st.adding = null; st.who = k; render(); toast('✓ Order saved');
+        }
         else if (act === 'openchat') { const c = pn.querySelector('.card'); if (c) openChatByTitle(c.dataset.chat, c.dataset.phone); }
         else if (act === 'set') { st.settings = !st.settings; render(); }
         else if (act === 'copy') {
@@ -1363,7 +1433,9 @@
         }
         return;
       }
-      const tab = t.closest('[data-tab]'); if (tab) { st.tab = tab.dataset.tab; st.who = ''; render(); return; }
+      const sb = t.closest('[data-st]');
+      if (sb) { const c = pn.querySelector('.card'); if (c) { setStatus(c.dataset.key, sb.dataset.st); render(); toast(sb.dataset.st === 'auto' ? '↺ Back to automatic status' : '✓ Status set to ' + sb.textContent); } return; }
+      const tab = t.closest('[data-tab]'); if (tab) { st.tab = tab.dataset.tab; st.who = ''; st.adding = null; render(); return; }
       const mg = t.closest('[data-mg]');
       if (mg) { st.merge = mg.dataset.mg || ''; render(); if (st.merge) toast('Now click the item to merge "' + st.merge + '" into'); return; }
       const g0 = t.closest('[data-g]');
