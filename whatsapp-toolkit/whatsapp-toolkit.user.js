@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:40');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:55');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -1508,12 +1508,14 @@
   (async () => {
     if (!lsGet('imb-autoscan', true)) return;
     for (let t = 0; t < 90 && !document.querySelector('#pane-side [role="row"], #pane-side [role="listitem"]'); t++) await sleep(1000);
-    await sleep(12000);                                    // let WhatsApp finish loading / syncing first
-    if (!lsGet('imb-autoscan', true) || scanning || Date.now() - lsGet(P + '-scanAt', 0) < 10 * 60e3) return;
-    if (Date.now() - lastInput < 5000 || document.querySelector('#main footer')) return;    // you're already using it
+    await sleep(4000);                                     // a moment for WhatsApp to finish drawing the list
+    if (!lsGet('imb-autoscan', true) || scanning) return;
+    const ago = Date.now() - lsGet(P + '-scanAt', 0);
+    if (ago < 10 * 60e3) { toast('Chats were checked ' + Math.max(1, Math.round(ago / 60e3)) + ' min ago – next automatic check after 10 min'); return; }
+    if (Date.now() - lastInput < 3000 || document.querySelector('#main footer')) { toast('Automatic chat check skipped – you were already using WhatsApp'); return; }
     const stop = (e) => { if (e.isTrusted && scanning) scanStop = true; };
     document.addEventListener('mousedown', stop, true); document.addEventListener('keydown', stop, true);
-    toast('🔄 Checking chats with new messages for orders… click anywhere to stop');
+    toast('🔄 Reading your chat list… click anywhere to stop');
     try { await scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; if (m) toast('🔄 ' + m + ' (click anywhere to stop)'); }, true); }
     finally { document.removeEventListener('mousedown', stop, true); document.removeEventListener('keydown', stop, true); }
   })();
