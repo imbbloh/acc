@@ -50,6 +50,10 @@
   .setup .go{width:100%;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px;font:inherit;font-weight:600}
   .err{color:#b91c1c;font-size:13px;margin-top:8px}
   small.h{color:var(--mut);font-size:13px}
+  .wt{margin:0 14px 6px;font-size:12px;color:var(--mut)} .wt.bad{color:#b45309}
+  .qr{background:#fff;border-radius:12px;padding:16px;margin:8px 10px;text-align:center}
+  .qr img{width:230px;height:230px;image-rendering:pixelated;background:#fff;padding:8px}
+  .qr ol{text-align:left;font-size:14px;margin:10px auto 0;max-width:320px;padding-left:20px}
 </style>
 </head>
 <body>
@@ -63,11 +67,14 @@
   <div class="chips" id="chips"></div>
 </header>
 <div class="sum" id="sum"></div>
+<div class="wt" id="wt"></div>
+<div id="qr"></div>
 <main id="out"></main>
 
 <script>
 (() => {
-  const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
+  const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json', WFILE = 'watcher-status.json';
+  let watcher = null;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
@@ -98,9 +105,11 @@
         ls.set('ord-gist', id);
       }
       const g = await gh('/gists/' + id, token);
+      try { const wf = g.files[WFILE]; watcher = wf ? JSON.parse(wf.content) : null; } catch { watcher = null; }
       const f = g.files[FILE]; let text = f.content;
       if (f.truncated) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text();
       const snap = JSON.parse((JSON.parse(text).keys['wor-snapshot'] || {}).v || 'null');
+      if (!snap && watcher) { data = { at: watcher.at, orders: [] }; render(); return; }
       if (!snap) throw new Error('No orders yet – open WhatsApp Web with the latest toolkit on a laptop (sync on) and wait a minute.');
       data = snap; ls.set('ord-cache', JSON.stringify(snap)); render();
     } catch (e) {
@@ -128,7 +137,19 @@
     if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
     const old = Date.now() - data.at > 3 * 3600e3;
     $('#upd').className = 'upd' + (old ? ' old' : '');
-    $('#upd').textContent = 'Updated ' + ago(data.at) + (old ? ' – open WhatsApp Web on a laptop to refresh' : '') + (err ? ' · couldn\'t refresh: ' + err : '');
+    $('#upd').textContent = 'Updated ' + ago(data.at) + (old ? (watcher ? ' – check the cloud watcher below' : ' – open WhatsApp Web on a laptop to refresh') : '') + (err ? ' · couldn\'t refresh: ' + err : '');
+    // cloud watcher (if you set one up): online, or needs its QR code scanned
+    const w = watcher, wEl = $('#wt'), qEl = $('#qr');
+    if (!w) { wEl.textContent = ''; qEl.innerHTML = ''; }
+    else if (w.state === 'link' && w.qr && Date.now() - w.at < 5 * 60e3) {
+      wEl.className = 'wt bad'; wEl.textContent = '☁️ Cloud watcher needs linking';
+      qEl.innerHTML = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop (the QR must be on another screen)</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small class="h">The code refreshes by itself – tap ↻ if it expired.</small></div>';
+    } else {
+      qEl.innerHTML = '';
+      const off = Date.now() - w.at > 15 * 60e3;
+      wEl.className = 'wt' + (off || w.syncErr ? ' bad' : '');
+      wEl.textContent = off ? '☁️ Cloud watcher offline since ' + ago(w.at) : w.state === 'online' ? '☁️ Cloud watcher online' + (w.scanAt ? ' · checked chats ' + ago(w.scanAt) : '') + (w.syncErr ? ' · sync problem: ' + w.syncErr : '') : '☁️ Cloud watcher starting…';
+    }
     const all = data.orders, open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
     // status chips (open orders only)
     const counts = {}; for (const o of open) counts[o.s] = (counts[o.s] || 0) + 1;

@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 01:30');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 02:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -1505,8 +1505,19 @@
   setTimeout(async () => { if (await readArchivesQuiet()) { quietOk = true; checkedOnce = true; render(); hooks.changed(); } }, 8000);
   // Scan all chats by itself when WhatsApp Web opens (⚙ → Orders). Skipped if it ran in the last 10 minutes (e.g. a quick reload).
   // Any click or key press of yours stops it, so it never fights you for the screen.
+  // Cloud watcher (the Oracle copy that runs all the time, set up with watcher/install.sh): nobody uses that screen,
+  // so it checks the chats that have new messages every 90 seconds, with no cooldown. Unread chats are still skipped.
+  if (lsGet('imb-watcher', false)) (async () => {
+    for (let t = 0; t < 180 && !document.querySelector('#pane-side [role="row"], #pane-side [role="listitem"]'); t++) await sleep(1000);
+    await sleep(8000);
+    for (;;) {
+      try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
+      try { writeSnapshot(); } catch {}
+      await sleep(90e3);
+    }
+  })();
   (async () => {
-    if (!lsGet('imb-autoscan', true)) return;
+    if (lsGet('imb-watcher', false) || !lsGet('imb-autoscan', true)) return;
     for (let t = 0; t < 90 && !document.querySelector('#pane-side [role="row"], #pane-side [role="listitem"]'); t++) await sleep(1000);
     // start as soon as WhatsApp has finished syncing: the chat list has stopped changing for 1.5 s (at most 10 s).
     // Reading it mid-sync would see old last messages and skip chats whose new messages hadn't arrived yet.

@@ -1,0 +1,113 @@
+// imbbloh WhatsApp Toolkit – cloud watcher
+// Runs WhatsApp Web in Chromium on a small always-on server (e.g. Oracle Cloud Always Free) with the toolkit
+// in "watcher mode": it checks chats with new messages every ~90 s and syncs the orders to your private Gist,
+// so the phone orders page stays up to date without a laptop. It only reads – it never sends messages.
+//
+// Settings come from /etc/imb-watcher.env:  GH_TOKEN=<GitHub token with the gist permission>
+import { chromium } from 'playwright';
+
+const TOKEN = (process.env.GH_TOKEN || '').trim();
+const DATA = process.env.DATA_DIR || '/var/lib/imb-watcher/profile';
+const SCRIPT_URL = process.env.SCRIPT_URL || 'https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/whatsapp-toolkit.user.js';
+const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json', STATUS = 'watcher-status.json';
+const API = process.env.GH_API || 'https://api.github.com';   // these three are changed only for testing
+const WA_URL = process.env.WA_URL || 'https://web.whatsapp.com/';
+const CHROME = process.env.CHROME_PATH || undefined;
+const RELOAD_EVERY = 6 * 3600e3;          // fresh page (and newest toolkit) every 6 hours
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+if (!TOKEN) { console.error('GH_TOKEN is missing – put it in /etc/imb-watcher.env'); process.exit(1); }
+
+async function gh(method, path, body) {
+  const r = await fetch(API + path, {
+    method, body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: 'token ' + TOKEN, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'imb-watcher' },
+  });
+  if (!r.ok) throw new Error('GitHub ' + r.status + (r.status === 401 ? ' (token wrong or expired)' : ''));
+  return r.status === 204 ? null : r.json();
+}
+let gistId = '';
+async function findGist() {
+  if (gistId) return gistId;
+  for (let p = 1; p <= 5; p++) {
+    const list = await gh('GET', '/gists?per_page=100&page=' + p); if (!list.length) break;
+    const g = list.find((x) => x.description === DESC && x.files && x.files[FILE]); if (g) return (gistId = g.id);
+  }
+  const g = await gh('POST', '/gists', { description: DESC, public: false, files: { [FILE]: { content: '{"v":1,"keys":{}}' } } });
+  return (gistId = g.id);
+}
+// status for the orders page: online / needs linking (with the QR picture) / starting
+let lastReport = '', lastReportAt = 0;
+async function report(state, extra = {}) {
+  const body = JSON.stringify({ state, ...extra });
+  if (body === lastReport && Date.now() - lastReportAt < 5 * 60e3) return;     // unchanged: at most every 5 min
+  try {
+    await gh('PATCH', '/gists/' + (await findGist()), { files: { [STATUS]: { content: JSON.stringify({ at: Date.now(), state, ...extra }) } } });
+    lastReport = body; lastReportAt = Date.now();
+  } catch (e) { log('status report failed:', e.message); }
+}
+
+async function main() {
+  await findGist();
+  const ctx = await chromium.launchPersistentContext(DATA, {
+    headless: process.env.HEADLESS === '1',                     // runs on a virtual screen (xvfb); WhatsApp Web refuses headless browsers
+    viewport: { width: 1280, height: 900 }, locale: 'en-SG', timezoneId: 'Asia/Singapore',
+    executablePath: CHROME,
+    args: ['--no-first-run', '--disable-dev-shm-usage', '--disable-gpu'],
+  });
+  // the toolkit's sync talks to GitHub through this (like the Tampermonkey loader does on the laptops)
+  await ctx.exposeFunction('__imbHttp', async (o) => {
+    if (!/^https:\/\/api\.github\.com\/gists/.test(o.url)) return { status: 403, text: '' };
+    const r = await fetch(o.url.replace('https://api.github.com', API), { method: o.method, headers: o.headers, body: o.data });
+    return { status: r.status, text: await r.text() };
+  });
+  await ctx.addInitScript(({ token, host }) => {
+    if (location.host !== host) return;
+    try {
+      localStorage.setItem('imb-sync-token', token);
+      localStorage.setItem('imb-watcher', 'true');
+    } catch {}
+    window.GM = { xmlHttpRequest: (o) => { window.__imbHttp({ url: o.url, method: o.method, headers: o.headers, data: o.data })
+      .then((r) => o.onload && o.onload({ status: r.status, responseText: r.text })).catch(() => o.onerror && o.onerror()); } };
+  }, { token: TOKEN, host: new URL(WA_URL).host });
+
+  const page = ctx.pages()[0] || (await ctx.newPage());
+  let code = '';
+  async function inject() {
+    try { const r = await fetch(SCRIPT_URL + '?t=' + Date.now()); if (r.ok) code = await r.text(); } catch (e) { log('could not fetch toolkit:', e.message); }
+    if (!code) return;
+    try { await page.waitForSelector('body', { timeout: 60e3 }); await page.addScriptTag({ content: code }); log('toolkit started'); }
+    catch (e) { log('toolkit inject failed:', e.message); }
+  }
+  async function open() { await page.goto(WA_URL, { waitUntil: 'domcontentloaded', timeout: 120e3 }); await inject(); }
+  page.on('crash', () => { log('page crashed – exiting so the service restarts'); process.exit(2); });
+  await open();
+  let openedAt = Date.now(), lastQr = '';
+
+  for (;;) {
+    await sleep(10e3);
+    try {
+      const st = await page.evaluate(() => {
+        const ready = !!document.querySelector('#pane-side');
+        const qr = document.querySelector('canvas[aria-label*="Scan" i], div[data-ref] canvas, [data-ref] canvas');
+        const blocked = /use WhatsApp on your computer|Use here/i.test(document.body.innerText || '') && !ready;
+        return { ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
+      });
+      if (st.ready) {
+        lastQr = '';
+        await report('online', { scanAt: st.scanAt, syncAt: st.syncAt, syncErr: st.syncErr });
+      } else if (st.qr) {
+        const el = await page.$('canvas[aria-label*="Scan" i], div[data-ref] canvas, [data-ref] canvas');
+        const png = el ? (await el.screenshot({ type: 'png' })).toString('base64') : '';
+        if (png && png !== lastQr) { lastQr = png; lastReport = ''; await report('link', { qr: 'data:image/png;base64,' + png }); log('waiting for the QR code to be scanned'); }
+      } else if (st.blocked) {
+        const b = await page.$('text=/^Use here$/i'); if (b) { await b.click(); log('clicked "Use here"'); }
+      } else await report('starting');
+      if (Date.now() - openedAt > RELOAD_EVERY && st.ready) { log('scheduled reload'); await open(); openedAt = Date.now(); }
+    } catch (e) {
+      log('check failed:', e.message);
+      if (/closed|crash|Target/i.test(e.message)) process.exit(3);
+    }
+  }
+}
+main().catch((e) => { log('fatal:', e && e.message); process.exit(1); });
