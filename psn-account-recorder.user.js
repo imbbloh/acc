@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.16.1
+// @version      2.17.0
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -281,6 +281,55 @@
     infoNextDone = true;
     (nextBtn.closest('a, button, [role="button"]') || nextBtn).click();
     dbg('auto-clicked Next (info page)');
+  }
+
+  // ---- AUTO-ADVANCE: "Sign-In ID and Online ID" page --------------------
+  // Clicks Next once email + Online ID + both names are filled AND the
+  // "I understand and agree…" box is ticked. Identified by that agree box, so
+  // it never fires on other pages. Final "Create an Account" is NOT clicked.
+  let signinReadyAt = 0, signinNextDone = false;
+  const AGREE_RE = /i understand and agree/i;
+  function agreeChecked() {
+    for (const cb of document.querySelectorAll('input[type="checkbox"]')) {
+      const lab = cb.closest('label') || (cb.id ? document.querySelector('label[for="' + CSS.escape(cb.id) + '"]') : null);
+      const t = (lab && lab.textContent) || (cb.parentElement && cb.parentElement.textContent) || cb.getAttribute('aria-label') || '';
+      if (AGREE_RE.test(t)) return cb.checked;
+    }
+    for (const n of document.querySelectorAll('[role="checkbox"]')) {
+      const t = (n.getAttribute('aria-label') || '') + ' ' + (n.closest('label')?.textContent || '') + ' ' + (n.parentElement?.textContent || '');
+      if (AGREE_RE.test(t)) return n.getAttribute('aria-checked') === 'true';
+    }
+    return false;
+  }
+  function onSignInPage() {
+    return [...document.querySelectorAll('input[type="checkbox"],[role="checkbox"]')].some(n => {
+      const lab = n.closest ? n.closest('label') : null;
+      const t = (lab && lab.textContent) || (n.parentElement && n.parentElement.textContent) || (n.getAttribute && n.getAttribute('aria-label')) || '';
+      return AGREE_RE.test(t);
+    });
+  }
+  function signinFieldsReady() {
+    const emailEl = emailInputEl();
+    if (!emailEl || !(emailEl.value || '').trim()) return false;
+    const idEl = inputByLabel(/online id/i) || document.querySelector('input[name*="onlineid" i],input[id*="onlineid" i],input[name*="online_id" i],input[id*="online_id" i]');
+    if (idEl && !(idEl.value || '').trim()) return false;
+    const nameIns = [...document.querySelectorAll('input')].filter(function (i) {
+      const t = (i.getAttribute('type') || 'text').toLowerCase();
+      return (t === 'text' || t === '' || t === 'search') && visible(i) && i !== emailEl && i !== idEl;
+    });
+    for (const i of nameIns) if (!(i.value || '').trim()) return false;
+    return agreeChecked();
+  }
+  function autoNextSignIn() {
+    const nextBtn = findClickable(/^\s*next\s*$/i);
+    if (!nextBtn || !onSignInPage()) { signinReadyAt = 0; return; }
+    if (signinNextDone) return;
+    if (!signinFieldsReady()) { signinReadyAt = 0; return; }
+    if (!signinReadyAt) { signinReadyAt = Date.now(); return; }   // settle timer
+    if (Date.now() - signinReadyAt < 1200) return;
+    signinNextDone = true;
+    (nextBtn.closest('a, button, [role="button"]') || nextBtn).click();
+    dbg('auto-clicked Next (sign-in page)');
   }
 
   function scanFields() {
@@ -853,6 +902,7 @@
       autofillSignIn();
       autofillPassword();
       autoNextInfo();
+      autoNextSignIn();
       updateDraft();
       // Commit happens on the Sony account-created page (see WIRING), not here.
     } catch (e) { dbg('tick error', e); }
