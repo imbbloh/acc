@@ -143,7 +143,7 @@
     if (!w) { wEl.textContent = ''; qEl.innerHTML = ''; }
     else if (w.state === 'link' && w.qr && Date.now() - w.at < 5 * 60e3) {
       wEl.className = 'wt bad'; wEl.textContent = '☁️ Cloud watcher needs linking';
-      qEl.innerHTML = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop (the QR must be on another screen)</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small class="h">The code refreshes by itself – tap ↻ if it expired.</small></div>';
+      qEl.innerHTML = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop (the QR must be on another screen)</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small class="h">Code from ' + Math.max(0, Math.round((Date.now() - w.at) / 1000)) + ' s ago – it changes every ~20 s, so scan the newest one.</small></div>';
     } else {
       qEl.innerHTML = '';
       const off = Date.now() - w.at > 15 * 60e3;
@@ -179,6 +179,7 @@
   $('#menu').onclick = () => { data = null; setup(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   setInterval(() => { if (!document.hidden) load(); }, 60e3);
+  setInterval(() => { if (!document.hidden && watcher && watcher.state === 'link') load(); }, 4000);   // QR showing: keep it fresh
   render(); load();
 })();
 </script>

@@ -89,15 +89,19 @@ async function main() {
   await open();
   let openedAt = Date.now(), lastQr = '';
 
+  let linking = false;
   for (;;) {
-    await sleep(10e3);
+    await sleep(linking ? 2500 : 10e3);      // while a QR code is showing, send each new one quickly (WhatsApp changes it every ~20 s)
     try {
       const st = await page.evaluate(() => {
         const ready = !!document.querySelector('#pane-side');
         const qr = document.querySelector('canvas[aria-label*="Scan" i], div[data-ref] canvas, [data-ref] canvas');
+        const reload = [...document.querySelectorAll('button, [role="button"]')].find((b) => /reload|click to/i.test(b.innerText || b.getAttribute('aria-label') || '') && b.closest('[data-ref], [data-testid*="qr" i]'));
+        if (reload) reload.click();                         // QR timed out: ask for a fresh one
         const blocked = /use WhatsApp on your computer|Use here/i.test(document.body.innerText || '') && !ready;
         return { ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
       });
+      linking = !st.ready && st.qr;
       if (st.ready) {
         lastQr = '';
         await report('online', { scanAt: st.scanAt, syncAt: st.syncAt, syncErr: st.syncErr });
