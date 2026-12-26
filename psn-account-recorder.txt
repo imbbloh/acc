@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.16.0
+// @version      2.16.1
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -705,6 +705,7 @@
     try {
       GM_xmlhttpRequest({
         method: 'GET', url, timeout: 20000,
+        anonymous: true,   // omit Google cookies, else a signed-in account routes it to /u/N/ -> "Page Not Found"
         onload: (res) => { try { const j = JSON.parse(res.responseText); cb(j && j.ok ? (parseInt(j.max, 10) || 0) : null); } catch { cb(null); } },
         onerror: () => cb(null),
         ontimeout: () => cb(null),
@@ -961,6 +962,7 @@
     try {
       GM_xmlhttpRequest({
         method: 'POST', url, timeout: 20000,
+        anonymous: true,   // omit Google cookies so sync isn't routed to the wrong /u/N/ account
         headers: { 'Content-Type': 'application/json' },
         data: JSON.stringify({ secret, accounts }),
         onload: (res) => { let ok = false; try { ok = JSON.parse(res.responseText).ok === true; } catch {} cb && cb(ok, res.responseText); },
