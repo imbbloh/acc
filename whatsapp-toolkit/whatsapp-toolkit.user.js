@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 22:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 01:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -635,7 +635,7 @@
         : '<div class="hint">Share excluded chats, item names, pinned replies, replies and orders between your PC and iPad through a private GitHub Gist. Create a token with only the <b>gist</b> permission (<a href="https://github.com/settings/tokens/new?scopes=gist&description=WhatsApp%20Toolkit%20sync" target="_blank">create token</a>), then paste the same token on each device.</div>' +
           '<div class="row"><input type="password" class="stok" placeholder="Paste GitHub token" style="flex:1"><button class="son primary">Turn on</button></div>') +
       '<label>Orders</label><div class="hint">New order notes are picked up in the chat you have open. Scan all chats reads your older chats once (unread chats are skipped so they stay unread). Completed (archived) chats drop off by themselves every few minutes.</div>' +
-      '<label style="font-weight:normal"><input type="checkbox" class="autolist"' + (hooks.listsOn() ? ' checked' : '') + '> Put chats into WhatsApp lists by status (Ready / Collection / Delivery / Shipped) – they show on your phone too. Done when you open the chat.</label>' +
+      '<label style="font-weight:normal"><input type="checkbox" class="autolist"' + (hooks.listsOn() ? ' checked' : '') + '> Put chats into WhatsApp lists by status – they show on your phone too. Create lists named Ready, Collection, Delivery and Shipped in WhatsApp first; the toolkit only ticks them (done when a chat is open).</label>' +
       '<label style="font-weight:normal"><input type="checkbox" class="autoscan"' + (lsGet('imb-autoscan', true) ? ' checked' : '') + '> When WhatsApp Web opens, scan the chats that have new messages by itself (not again within 10 min; click anywhere to stop it)</label>' +
       '<div class="row"><button class="scanall">Scan all chats</button><button class="ordset">Item names, excluded chats, CSV import…</button></div>' +
       (hooks.chatTitle() ? '<div class="row"><button class="excl">' + (hooks.isExcluded(hooks.chatTitle()) ? '✓ Include this chat (' + esc(hooks.chatTitle()) + ') in orders again' : '🚫 Exclude this chat (' + esc(hooks.chatTitle()) + ') from orders') + '</button></div>' : '') +
@@ -1533,7 +1533,22 @@
   hooks.chatTitle = () => openChatTitle() || '';
   hooks.isExcluded = (t) => !!excluded()[chatKey(t)];
   hooks.setExcluded = (t, on) => { setExcluded(chatKey(t), t, on); render(); };
-  return { allOrders, toggle, render, chatKey, openChatTitle, money, isOpen: () => st.open, isExcluded: (t) => !!excluded()[chatKey(t)], setExcluded: (t, on) => { setExcluded(chatKey(t), t, on); render(); } };
+  // a small summary of the orders for the phone page (orders.html) – travels to your other devices with sync
+  let lastSnap = JSON.stringify((lsGet(P + '-snapshot', {}) || {}).orders || null);
+  function writeSnapshot() {
+    try {
+      const rows = byBuyer(allOrders()).filter((b) => !b.done || (b.doneAt || 0) > Date.now() - 14 * 864e5).map((b) => ({
+        k: b.key, n: b.buyer, c: b.chat, p: b.phone || '', i: b.items.map((x) => [x.item, x.qty]), b: +b.bal || 0,
+        s: b.done ? (b.via ? 'shipped' : 'done') : b.collect ? 'collect' : b.delivery ? 'delivery' : b.ready ? 'ready' : 'open',
+        w: b.collect && !/^(booked|set by hand)$/.test(b.collect) ? b.collect : '', v: b.via && b.via !== 'shipped' ? b.via : '',
+        t: isFinite(b.ot) ? b.ot : (b.date || b.at || 0), d: b.done ? (b.doneAt || 0) : 0,
+      }));
+      const body = JSON.stringify(rows); if (body === lastSnap) return;
+      lastSnap = body; lsSet(P + '-snapshot', { at: Date.now(), orders: rows });
+    } catch (e) { console.log('[' + P + '] snapshot', e); }
+  }
+  setTimeout(writeSnapshot, 20000); setInterval(writeSnapshot, 60e3);
+  return { isScanning: () => scanning, allOrders, toggle, render, chatKey, openChatTitle, money, isOpen: () => st.open, isExcluded: (t) => !!excluded()[chatKey(t)], setExcluded: (t, on) => { setExcluded(chatKey(t), t, on); render(); } };
   })();
 
   /* ================= THE BAR (one slim toolbar above the message box) ================= */
@@ -1685,18 +1700,7 @@
       let d = await until(() => dialog() || [...document.querySelectorAll('[role="dialog"]')].find((x) => vis(x) && /Labels are now Lists/i.test(x.innerText || '')), 3000);
       if (d && /Labels are now Lists/i.test(d.innerText)) { const c = [...d.querySelectorAll('button')].find((b) => /Continue/i.test(b.innerText)); if (c) press(c); d = await until(dialog, 3000); }
       if (!d) return false;
-      if (want && !rowFor(d, want)) {                         // first time: create the list – only ever once, and never if it already exists
-        const made = lsGetQ('imb-lists-made', {});
-        if (made[want] || (await listExists(want))) { cancel(d); set(false); hooks.toast('Auto-lists paused: couldn\'t find the "' + want + '" list in the window – turn it back on in ⚙ after checking your lists', true); return false; }
-        made[want] = Date.now(); localStorage.setItem('imb-lists-made', JSON.stringify(made));
-        const nl = [...d.querySelectorAll('[role="button"]')].find((b) => /New list/i.test(b.innerText || '')); if (!nl) return cancel(d);
-        press(nl);
-        const box = await until(() => { const x = dialog(); return x && x.querySelector('[contenteditable="true"]'); }, 2000); if (!box) return cancel(dialog());
-        box.focus(); document.execCommand('insertText', false, want);
-        await sleep(300);
-        const save = [...dialog().querySelectorAll('button')].find((b) => /save/i.test(b.getAttribute('aria-label') || '')); if (save) press(save); else box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        if (!(await until(() => { const x = dialog(); return x && rowFor(x, want); }, 3000))) return cancel(dialog());
-      }
+      if (want && !rowFor(d, want)) return cancel(d);         // the list isn't in the window – leave it
       d = dialog();
       for (const n of NAMES) {
         const r = rowFor(d, n); if (!r) continue;
@@ -1713,18 +1717,22 @@
       if (!on() || running || document.hidden) return;
       const title = ORD.openChatTitle(); if (!title) return;
       const key = ORD.chatKey(title), want = statusOf(key), have = applied()[key] || '';
-      if (want === have) return;
+      if (want === have || ORD.isScanning() || (fails[key] || 0) >= 2) return;
+      // the toolkit never makes lists itself – you create them once in WhatsApp; a missing one is skipped
+      if (want && !(await listExists(want))) { if (!warned[want]) { warned[want] = 1; hooks.toast('To use auto-lists, create a WhatsApp list named "' + want + '" (Settings → Business tools → Lists)', true); } return; }
       // don't get in the way: not while you're typing, a menu or window is open, or right after you clicked something
       const box = document.querySelector('#main footer div[contenteditable="true"]');
       const popup = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.width < window.innerWidth * 0.9; });   // (WhatsApp keeps one page-wide "dialog" around)
       if ((box && (box.innerText || '').trim()) || popup || Date.now() - lastUserInput < 4000) return;
       running = true;
       try {
-        if (await apply(want)) { const a = applied(); if (want) a[key] = want; else delete a[key]; localStorage.setItem('imb-listed', JSON.stringify(a)); if (want) hooks.toast('🏷 Added to list "' + want + '"'); }
+        const ok = await apply(want);
+        if (!ok) fails[key] = (fails[key] || 0) + 1;     // tried twice and couldn't – leave this chat alone until the next reload
+        if (ok) { const a = applied(); if (want) a[key] = want; else delete a[key]; localStorage.setItem('imb-listed', JSON.stringify(a)); if (want) hooks.toast('🏷 Added to list "' + want + '"'); }
       } catch (e) { console.log('[imbbloh lists]', e); }
       finally { running = false; }
     }
-    let lastUserInput = 0;
+    let lastUserInput = 0; const fails = {}, warned = {};
     for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
     setInterval(tick, 5000);
     return { on, set, NAMES };
