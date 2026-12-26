@@ -12,8 +12,8 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 02:00');
-  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 02:40');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
   /* ================= SYNC BETWEEN DEVICES =================
@@ -1100,6 +1100,7 @@
         found += scanOpenChat();
         if (sc) for (let k = 0; k < 4; k++) { sc.scrollTop = 0; await sleep(700); found += scanOpenChat(); }
         sigs[c.k] = c.sig; lsSet(P + '-scanSig', sigs);
+        if (lsGet('imb-watcher', false)) { try { await hooks.listNow(); } catch {} }   // cloud watcher: sort this chat into its WhatsApp list now
       }
       progress(''); lsSet(P + '-scanAt', Date.now());
       toast('✓ Scanned ' + (entries.length - skipped.length) + (auto ? ' chat(s) with new messages · ' : ' chats · ') + found + ' order note(s) updated' + (skipped.length ? ' · skipped ' + skipped.length + ' unread' : ''));
@@ -1724,17 +1725,17 @@
       return !!(await until(() => !dialog(), 3000));
     }
     function cancel(d, ok) { const c = d && [...d.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Cancel'); if (c) press(c); return !!ok; }
-    async function tick() {
-      if (!on() || running || document.hidden) return;
+    async function tick(force) {
+      if (!on() || running || (document.hidden && !force)) return;
       const title = ORD.openChatTitle(); if (!title) return;
       const key = ORD.chatKey(title), want = statusOf(key), have = applied()[key] || '';
-      if (want === have || ORD.isScanning() || (fails[key] || 0) >= 2) return;
+      if (want === have || (ORD.isScanning() && !force) || (fails[key] || 0) >= 2) return;
       // the toolkit never makes lists itself – you create them once in WhatsApp; a missing one is skipped
       if (want && !(await listExists(want))) { if (!warned[want]) { warned[want] = 1; hooks.toast('To use auto-lists, create a WhatsApp list named "' + want + '" (Settings → Business tools → Lists)', true); } return; }
       // don't get in the way: not while you're typing, a menu or window is open, or right after you clicked something
       const box = document.querySelector('#main footer div[contenteditable="true"]');
       const popup = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.width < window.innerWidth * 0.9; });   // (WhatsApp keeps one page-wide "dialog" around)
-      if ((box && (box.innerText || '').trim()) || popup || Date.now() - lastUserInput < 4000) return;
+      if ((box && (box.innerText || '').trim()) || popup || (!force && Date.now() - lastUserInput < 4000)) return;
       running = true;
       try {
         const ok = await apply(want);
@@ -1746,10 +1747,10 @@
     let lastUserInput = 0; const fails = {}, warned = {};
     for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
     setInterval(tick, 5000);
-    return { on, set, NAMES };
+    return { on, set, NAMES, now: () => tick(true) };
   })();
 
-  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v);
+  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v); hooks.listNow = () => LIST.now();
   function drawBar(force) {
     const { bar, mini } = ensure();
     const c = findFooterBox();
