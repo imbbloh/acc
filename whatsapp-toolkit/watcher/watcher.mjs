@@ -57,6 +57,7 @@ async function main() {
     headless: process.env.HEADLESS === '1',                     // runs on a virtual screen (xvfb); WhatsApp Web refuses headless browsers
     viewport: LOW_MEM ? { width: 1100, height: 800 } : { width: 1280, height: 900 }, locale: 'en-SG', timezoneId: 'Asia/Singapore',
     executablePath: CHROME,
+    bypassCSP: true,                     // WhatsApp's page rules would otherwise block the toolkit from loading
     args: ['--no-first-run', '--disable-dev-shm-usage', '--disable-gpu', ...(LOW_MEM ? LEAN : [])],
   });
   // the toolkit's sync talks to GitHub through this (like the Tampermonkey loader does on the laptops)
