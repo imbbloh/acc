@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:30b');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:40');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -636,7 +636,7 @@
           '<div class="row"><input type="password" class="stok" placeholder="Paste GitHub token" style="flex:1"><button class="son primary">Turn on</button></div>') +
       '<label>Orders</label><div class="hint">New order notes are picked up in the chat you have open. Scan all chats reads your older chats once (unread chats are skipped so they stay unread). Completed (archived) chats drop off by themselves every few minutes.</div>' +
       '<label style="font-weight:normal"><input type="checkbox" class="autolist"' + (hooks.listsOn() ? ' checked' : '') + '> Put chats into WhatsApp lists by status (Ready / Collection / Delivery / Shipped) – they show on your phone too. Done when you open the chat.</label>' +
-      '<label style="font-weight:normal"><input type="checkbox" class="autoscan"' + (lsGet('imb-autoscan', true) ? ' checked' : '') + '> Scan all chats by itself when WhatsApp Web opens (not again within 30 min; click anywhere to stop it)</label>' +
+      '<label style="font-weight:normal"><input type="checkbox" class="autoscan"' + (lsGet('imb-autoscan', true) ? ' checked' : '') + '> When WhatsApp Web opens, scan the chats that have new messages by itself (not again within 10 min; click anywhere to stop it)</label>' +
       '<div class="row"><button class="scanall">Scan all chats</button><button class="ordset">Item names, excluded chats, CSV import…</button></div>' +
       (hooks.chatTitle() ? '<div class="row"><button class="excl">' + (hooks.isExcluded(hooks.chatTitle()) ? '✓ Include this chat (' + esc(hooks.chatTitle()) + ') in orders again' : '🚫 Exclude this chat (' + esc(hooks.chatTitle()) + ') from orders') + '</button></div>' : '') +
       '<div class="row"><span style="flex:1"></span><button class="primary cls">Close</button></div>');
@@ -1026,7 +1026,10 @@
         pane.scrollTop = y; await sleep(400);
         for (const r of pane.querySelectorAll('[role="listitem"], [role="row"]')) {
           const sp = r.querySelector('span[title]'); const title = sp && sp.getAttribute('title'); if (!title) continue;
-          seen[chatKey(title)] = { title, unread: /unread message/i.test(String(r.innerText || r.textContent || '').split('\n')[0]) };
+          const txt = String(r.innerText || r.textContent || '');
+          // last-message preview without the time/day (that changes on its own) – tells whether the chat has new messages
+          const sig = txt.split('\n').map((l) => l.trim()).filter((l) => l && !/^(\d{1,2}:\d{2}\s*(am|pm)?|yesterday|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\/\d{1,2}\/\d{2,4}|\d+)$/i.test(l)).join('|');
+          seen[chatKey(title)] = { title, sig, unread: /unread message/i.test(txt.split('\n')[0]) };
         }
       }
     } finally { pane.scrollTop = top; listing = false; }
@@ -1081,7 +1084,10 @@
     try {
       const list = await readChatList();
       if (!list) { toast('Chat list not loaded yet – try again', true); return; }
-      const entries = Object.values(list), skipped = [];
+      // automatic scans open only chats whose last message changed since they were last scanned (the ⚙ button scans them all)
+      const sigs = lsGet(P + '-scanSig', {});
+      const entries = Object.entries(list).filter(([k, c]) => !auto || c.unread || sigs[k] !== c.sig).map(([k, c]) => ({ ...c, k })), skipped = [];
+      if (auto && !entries.length) { progress(''); lsSet(P + '-scanAt', Date.now()); toast('✓ No new messages since the last scan'); return; }
       let i = 0, found = 0;
       for (const c of entries) {
         if (scanStop) { progress(''); toast('Scan stopped – ' + found + ' order note(s) picked up so far. Run it again from ⚙ any time.'); render(); return; }
@@ -1093,9 +1099,10 @@
         const sc = main && [...main.querySelectorAll('div')].filter((d) => /(auto|scroll)/.test(getComputedStyle(d).overflowY) && d.scrollHeight > d.clientHeight + 20).sort((a, b) => b.clientHeight - a.clientHeight)[0];
         found += scanOpenChat();
         if (sc) for (let k = 0; k < 4; k++) { sc.scrollTop = 0; await sleep(700); found += scanOpenChat(); }
+        sigs[c.k] = c.sig; lsSet(P + '-scanSig', sigs);
       }
       progress(''); lsSet(P + '-scanAt', Date.now());
-      toast('✓ Scanned ' + (entries.length - skipped.length) + ' chats · ' + found + ' order note(s) updated' + (skipped.length ? ' · skipped ' + skipped.length + ' unread' : ''));
+      toast('✓ Scanned ' + (entries.length - skipped.length) + (auto ? ' chat(s) with new messages · ' : ' chats · ') + found + ' order note(s) updated' + (skipped.length ? ' · skipped ' + skipped.length + ' unread' : ''));
       render();
     } finally { scanning = false; }
   }
@@ -1496,17 +1503,17 @@
     if (await readChatList()) { checkedOnce = true; render(); hooks.changed(); }
   }, 60e3);
   setTimeout(async () => { if (await readArchivesQuiet()) { quietOk = true; checkedOnce = true; render(); hooks.changed(); } }, 8000);
-  // Scan all chats by itself when WhatsApp Web opens (⚙ → Orders). Skipped if it ran in the last 30 minutes (e.g. a quick reload).
+  // Scan all chats by itself when WhatsApp Web opens (⚙ → Orders). Skipped if it ran in the last 10 minutes (e.g. a quick reload).
   // Any click or key press of yours stops it, so it never fights you for the screen.
   (async () => {
     if (!lsGet('imb-autoscan', true)) return;
     for (let t = 0; t < 90 && !document.querySelector('#pane-side [role="row"], #pane-side [role="listitem"]'); t++) await sleep(1000);
     await sleep(12000);                                    // let WhatsApp finish loading / syncing first
-    if (!lsGet('imb-autoscan', true) || scanning || Date.now() - lsGet(P + '-scanAt', 0) < 30 * 60e3) return;
+    if (!lsGet('imb-autoscan', true) || scanning || Date.now() - lsGet(P + '-scanAt', 0) < 10 * 60e3) return;
     if (Date.now() - lastInput < 5000 || document.querySelector('#main footer')) return;    // you're already using it
     const stop = (e) => { if (e.isTrusted && scanning) scanStop = true; };
     document.addEventListener('mousedown', stop, true); document.addEventListener('keydown', stop, true);
-    toast('🔄 Scanning your chats for orders… click anywhere to stop');
+    toast('🔄 Checking chats with new messages for orders… click anywhere to stop');
     try { await scanAll((m) => { st.progress = m; const p = document.querySelector('#' + P + ' .prog'); if (p) p.textContent = m; if (m) toast('🔄 ' + m + ' (click anywhere to stop)'); }, true); }
     finally { document.removeEventListener('mousedown', stop, true); document.removeEventListener('keydown', stop, true); }
   })();
