@@ -19,4 +19,6 @@ Orders, replies, photos and settings are stored in each browser, not in this rep
 1. One-time: in this repo on GitHub go to **Settings → Pages**, set **Branch: main**, folder **/(root)**, and **Save**.
 2. On the iPhone open **https://imbbloh.github.io/acc/whatsapp-toolkit/orders.html** in Safari, paste your sync token once, then **Share → Add to Home Screen**.
 
+Tap a buyer to change their status or send the collection message (opens WhatsApp with the text filled in and marks the order Ready). Changes are written to your sync Gist, so the laptops pick them up too.
+
 No order data is stored in this repo; the page fetches it from your private Gist with your token.

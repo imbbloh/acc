@@ -50,6 +50,16 @@
   .setup .go{width:100%;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px;font:inherit;font-weight:600}
   .err{color:#b91c1c;font-size:13px;margin-top:8px}
   small.h{color:var(--mut);font-size:13px}
+  .card{cursor:pointer}
+  .acts{display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .card.open .acts{display:block}
+  .acts .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .acts select{flex:1;min-width:140px;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;background:#fff}
+  .acts .btn{flex:1;min-width:140px;text-align:center;border:0;border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;font-weight:600;text-decoration:none;background:#f0f2f5;color:var(--ink)}
+  .acts .btn.pri{background:var(--g);color:#fff}
+  .acts .btn[disabled]{opacity:.45}
+  .acts .tip{font-size:12px;color:var(--mut);margin-top:6px}
+  .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111b21;color:#fff;padding:9px 14px;border-radius:18px;font-size:14px;z-index:20;max-width:90%;text-align:center}
 </style>
 </head>
 <body>
@@ -75,7 +85,7 @@
   const money = (n) => '$' + (Math.round(n * 100) / 100).toString();
   const day = (t) => t ? new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '';
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-  let data = null, st = { t: 'open', s: '', q: '' };
+  let data = null, cfg = {}, st = { t: 'open', s: '', q: '', open: '' };
   try { data = JSON.parse(ls.get('ord-cache') || 'null'); } catch {}
 
   async function gh(path, token) {
@@ -100,8 +110,10 @@
       const g = await gh('/gists/' + id, token);
       const f = g.files[FILE]; let text = f.content;
       if (f.truncated) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text();
-      const snap = JSON.parse((JSON.parse(text).keys['wor-snapshot'] || {}).v || 'null');
+      cfg = JSON.parse(text).keys || {};
+      const snap = JSON.parse((cfg['wor-snapshot'] || {}).v || 'null');
       if (!snap) throw new Error('No orders yet – open WhatsApp Web with the latest toolkit on a laptop (sync on) and wait a minute.');
+      if (document.activeElement && document.activeElement.tagName === 'SELECT') return;   // don't redraw under an open picker
       data = snap; ls.set('ord-cache', JSON.stringify(snap)); render();
     } catch (e) {
       if (/No toolkit sync|token is wrong/.test(e.message)) ls.del('ord-gist');
@@ -120,9 +132,48 @@
   const pill = (o) => '<span class="tag t-' + o.s + '">' + LABEL[o.s] + (o.s === 'shipped' && o.v ? ' · ' + esc(o.v) : '') + '</span>';
   const balPill = (o) => o.d ? '' : o.b > 0 ? '<span class="tag t-bal">Bal ' + money(o.b) + '</span>' : '<span class="tag t-paid">Paid</span>';
   function card(o) {
-    const href = waLink(o), tag = href ? 'a' : 'div';
-    return '<' + tag + ' class="card"' + (href ? ' href="' + href + '"' : '') + '><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
-      '<div class="items">' + esc(itemsText(o)) + '</div><div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div></' + tag + '>';
+    const href = waLink(o), open = st.open === o.k;
+    const opts = Object.entries(LABEL).map(([v, l]) => '<option value="' + v + '"' + (v === o.s ? ' selected' : '') + '>' + l + '</option>').join('');
+    return '<div class="card' + (open ? ' open' : '') + '" data-k="' + esc(o.k) + '"><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
+      '<div class="items">' + esc(itemsText(o)) + '</div><div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="acts"><div class="row"><select data-act="status" aria-label="Status">' + opts + '</select>' +
+      (href ? '<a class="btn" href="' + href + '">💬 Open chat</a>' : '') + '</div>' +
+      (!o.d ? '<div class="row" style="margin-top:8px"><button class="btn pri" data-act="collect"' + (href ? '' : ' disabled') + '>📨 Send collection message</button></div>' +
+        '<div class="tip">' + (href ? 'Opens the chat with the message typed in and marks the order Ready. Attach your PayNow picture (📎) before you tap send.' : 'No phone number for this buyer – send it from a laptop.') + '</div>' : '') +
+      '</div></div>';
+  }
+  // ---- changes from the phone: written straight to your sync Gist, so the laptops pick them up too ----
+  function toast(m) { let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } t.textContent = m; clearTimeout(t._h); t._h = setTimeout(() => t.remove(), 2600); }
+  async function setStatus(o, s) {
+    const token = ls.get('ord-token'), id = ls.get('ord-gist'); if (!token || !id) throw new Error('Not connected');
+    const g = await gh('/gists/' + id, token), f = g.files[FILE];
+    const text = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    const doc = JSON.parse(text), keys = doc.keys = doc.keys || {}, now = Date.now();
+    const sts = JSON.parse((keys['wor-status'] || {}).v || '{}'); sts[o.k] = { s, at: now };
+    keys['wor-status'] = { t: now, v: JSON.stringify(sts) };
+    const snap = JSON.parse((keys['wor-snapshot'] || {}).v || 'null') || data;
+    for (const x of snap.orders) if (x.k === o.k) { x.s = s; x.d = s === 'done' || s === 'shipped' ? now : 0; }
+    keys['wor-snapshot'] = { t: now, v: JSON.stringify(snap) };
+    const r = await fetch('https://api.github.com/gists/' + id, { method: 'PATCH', headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { [FILE]: { content: JSON.stringify(doc) } } }) });
+    if (!r.ok) throw new Error('GitHub answered ' + r.status);
+    data = snap; ls.set('ord-cache', JSON.stringify(snap)); cfg = keys;
+    return keys;
+  }
+  const money2 = (n) => '$' + (Math.round(n * 100) / 100).toString();
+  const COLLECT_DEFAULT = "Hi{name}, thanks for your order! 😊\n*Your item is ready for collection!* Please choose one option:\n\n🧸 *Self-Collection – Woodlands (S730615)*\n• Weekdays after 8:00 pm; weekends subject to availability\n• Do arrange collection date & time with our chat\n• Please bring your own bag if you need one{selfpay}\n\n🚚 *Courier Delivery*\n{courier}\n\nFor delivery, PayNow the total and send us the screenshot. We'll pack the items & share the tracking number once shipped.\n\n_If we don't hear from you within a week of this message, the items may be released to other buyers._";
+  function collectText(o) {      // same wording and numbers as the toolkit's 🚚 Collection button
+    const raw = (k) => (cfg[k] || {}).v;
+    let tpl = raw('imb-collect'); try { if (tpl && tpl[0] === '"') tpl = JSON.parse(tpl); } catch {}
+    tpl = tpl || COLLECT_DEFAULT;
+    const fee = parseFloat(String(raw('imb-fee') || '4').replace(/"/g, '')) || 0, bal = +o.b || 0;
+    const name = /^\p{L}/u.test(String(o.n || '').trim()) ? String(o.n).trim() : '';
+    const lines = [];
+    if (fee > 0) lines.push('• Courier fee: *' + money2(fee) + '*');
+    if (bal > 0) lines.push('• Balance: *' + money2(bal) + '*');
+    if (fee > 0 && bal > 0) lines.push('• *Total to pay: ' + money2(fee + bal) + '*');
+    if (!lines.length) lines.push('• Free delivery – nothing more to pay');
+    return tpl.replace(/\{courier\}/g, lines.join('\n')).replace(/\{selfpay\}/g, bal > 0 ? '\n• Balance *' + money2(bal) + '* to be paid upon collection' : '')
+      .replace(/\{name\}/g, name ? ' ' + name : '').replace(/\{fee\}/g, money2(fee)).replace(/\{balance\}/g, money2(bal)).replace(/\{total\}/g, money2(fee + bal)).replace(/\{buyer\}/g, o.n || '');
   }
   function render(err) {
     if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
@@ -147,17 +198,42 @@
       for (const o of open) { if (st.s && o.s !== st.s) continue; for (const [n, q] of o.i) { if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue; if (!by.has(n)) by.set(n, []); by.get(n).push([o, q]); } }
       html = [...by.entries()].sort((a, b) => b[1].reduce((x, y) => x + y[1], 0) - a[1].reduce((x, y) => x + y[1], 0)).map(([n, rows]) =>
         '<div class="grp"><span>' + esc(n) + '</span><span>' + rows.reduce((x, y) => x + (+y[1] || 0), 0) + '</span></div><div class="box">' +
-        rows.map(([o, q]) => { const h = waLink(o), t = h ? 'a' : 'div'; return '<' + t + ' class="ln"' + (h ? ' href="' + h + '"' : '') + '><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</' + t + '>'; }).join('') + '</div>').join('');
+        rows.map(([o, q]) => { const t = 'div'; return '<' + t + ' class="ln" data-go="' + esc(o.k) + '"><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</' + t + '>'; }).join('') + '</div>').join('');
     }
     $('#out').innerHTML = html || '<div class="empty">' + (st.q || st.s ? 'Nothing matches.' : st.t === 'done' ? 'No completed orders in the last 14 days.' : 'No open orders 🎉') + '</div>';
   }
   $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.t = b.dataset.t; for (const x of $('#tabs').children) x.classList.toggle('on', x === b); render(); };
   $('#chips').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; st.s = b.dataset.s; render(); };
   $('#q').oninput = (e) => { st.q = e.target.value.trim().toLowerCase(); render(); };
+  const find = (k) => data && data.orders.find((o) => o.k === k);
+  $('#out').onclick = async (e) => {
+    const go = e.target.closest('[data-go]');
+    if (go) { st.t = 'open'; st.s = ''; st.open = go.dataset.go; for (const x of $('#tabs').children) x.classList.toggle('on', x.dataset.t === 'open'); render(); const c = document.querySelector('.card[data-k="' + CSS.escape(go.dataset.go) + '"]'); if (c) c.scrollIntoView({ block: 'center' }); return; }
+    const btn = e.target.closest('[data-act="collect"]');
+    if (btn) {
+      const o = find(btn.closest('.card').dataset.k); if (!o || btn.disabled) return;
+      const url = waLink(o) + '?text=' + encodeURIComponent(collectText(o));
+      if (o.s === 'open') {             // save first: leaving for WhatsApp can cut off an unfinished save
+        btn.disabled = true; btn.textContent = 'Marking Ready…';
+        try { await setStatus(o, 'ready'); } catch (er) { toast('Couldn\'t mark Ready: ' + er.message); }
+      }
+      location.href = url; setTimeout(render, 800); return;
+    }
+    if (e.target.closest('.acts')) return;
+    const c = e.target.closest('.card'); if (!c) return;
+    st.open = st.open === c.dataset.k ? '' : c.dataset.k; render();
+  };
+  $('#out').onchange = async (e) => {
+    const sel = e.target.closest('[data-act="status"]'); if (!sel) return;
+    const o = find(sel.closest('.card').dataset.k); if (!o) return;
+    sel.disabled = true;
+    try { await setStatus(o, sel.value); toast('✓ ' + o.n + ' → ' + LABEL[sel.value]); render(); }
+    catch (er) { toast('Couldn\'t save: ' + er.message); sel.disabled = false; }
+  };
   $('#ref').onclick = () => load();
   $('#menu').onclick = () => { data = null; setup(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-  setInterval(() => { if (!document.hidden) load(); }, 60e3);
+  setInterval(() => { if (!document.hidden) load(); }, 20e3);
   render(); load();
 })();
 </script>

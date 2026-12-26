@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 01:10');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 01:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -1547,7 +1547,7 @@
       lastSnap = body; lsSet(P + '-snapshot', { at: Date.now(), orders: rows });
     } catch (e) { console.log('[' + P + '] snapshot', e); }
   }
-  setTimeout(writeSnapshot, 20000); setInterval(writeSnapshot, 60e3);
+  setTimeout(writeSnapshot, 15000); setInterval(writeSnapshot, 10e3);   // cheap; only saved (and synced) when something changed
   return { isScanning: () => scanning, allOrders, toggle, render, chatKey, openChatTitle, money, isOpen: () => st.open, isExcluded: (t) => !!excluded()[chatKey(t)], setExcluded: (t, on) => { setExcluded(chatKey(t), t, on); render(); } };
   })();
 
