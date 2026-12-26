@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.15.2
+// @version      2.16.0
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -489,6 +489,7 @@
   }
 
   function autofillAddress() {
+    if (GM_getValue(COUNTRY_PENDING_KEY, '')) return;   // wait until the country is locked in first
     const country = selectedCountry();
     if (/indonesia/i.test(country)) return autofillAddressID();
     if (/hong\s*kong/i.test(country)) return autofillAddressHK();
@@ -640,13 +641,20 @@
 
   // Set the "Country or region" dropdown to the country chosen at Start.
   // Applies once (clears itself on success), so you can still change it after.
+  function countryMatches(cur, chosen) {
+    cur = (cur || '').trim().toLowerCase();
+    if (!cur) return false;
+    return countryCandidates(chosen).some(c => { c = String(c).toLowerCase(); return cur === c || cur.includes(c); });
+  }
   function autofillCountry() {
     const chosen = GM_getValue(COUNTRY_PENDING_KEY, '');
     if (!chosen) return;
     const el = inputByLabel(/country or region|country/i);
     if (!el || el.tagName !== 'SELECT') return;   // wait for the native select to render
-    if (selectText(el).toLowerCase() === chosen.toLowerCase()) { GM_setValue(COUNTRY_PENDING_KEY, ''); return; }
-    if (trySetSelect(el, countryCandidates(chosen))) { GM_setValue(COUNTRY_PENDING_KEY, ''); dbg('country preselected', chosen); }
+    // Only clear 'pending' once the dropdown ACTUALLY shows the chosen country.
+    // If React reverts the value on re-render, we keep retrying on later ticks.
+    if (countryMatches(selectText(el), chosen)) { GM_setValue(COUNTRY_PENDING_KEY, ''); dbg('country confirmed', chosen); return; }
+    trySetSelect(el, countryCandidates(chosen));
   }
 
   // ---- EMAIL PREFILL -----------------------------------------------------
