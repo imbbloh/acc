@@ -13,6 +13,10 @@ const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit
 const API = process.env.GH_API || 'https://api.github.com';   // these three are changed only for testing
 const WA_URL = process.env.WA_URL || 'https://web.whatsapp.com/';
 const CHROME = process.env.CHROME_PATH || undefined;
+// small servers (e.g. Google Cloud's free e2-micro, 1 GB): keep Chromium as lean as possible
+import os from 'os';
+const LOW_MEM = process.env.LOW_MEM === '1' || os.totalmem() < 2.5 * 1024 ** 3;
+const LEAN = ['--renderer-process-limit=1', '--disable-features=site-per-process,Translate,MediaRouter,OptimizationHints', '--disable-site-isolation-trials', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--js-flags=--max-old-space-size=640'];
 const RELOAD_EVERY = 6 * 3600e3;          // fresh page (and newest toolkit) every 6 hours
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -51,9 +55,9 @@ async function main() {
   await findGist();
   const ctx = await chromium.launchPersistentContext(DATA, {
     headless: process.env.HEADLESS === '1',                     // runs on a virtual screen (xvfb); WhatsApp Web refuses headless browsers
-    viewport: { width: 1280, height: 900 }, locale: 'en-SG', timezoneId: 'Asia/Singapore',
+    viewport: LOW_MEM ? { width: 1100, height: 800 } : { width: 1280, height: 900 }, locale: 'en-SG', timezoneId: 'Asia/Singapore',
     executablePath: CHROME,
-    args: ['--no-first-run', '--disable-dev-shm-usage', '--disable-gpu'],
+    args: ['--no-first-run', '--disable-dev-shm-usage', '--disable-gpu', ...(LOW_MEM ? LEAN : [])],
   });
   // the toolkit's sync talks to GitHub through this (like the Tampermonkey loader does on the laptops)
   await ctx.exposeFunction('__imbHttp', async (o) => {

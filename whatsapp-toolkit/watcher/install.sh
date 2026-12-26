@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the imbbloh WhatsApp Toolkit cloud watcher on Ubuntu (tested target: Oracle Cloud Ampere A1, Ubuntu 24.04).
+# Installs the imbbloh WhatsApp Toolkit cloud watcher on Ubuntu 22.04/24.04 (Oracle Cloud A1, Google Cloud e2-micro, …).
 # Usage:  curl -fsSL https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/watcher/install.sh | sudo bash
 set -euo pipefail
 BASE="https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/watcher"
@@ -37,9 +37,11 @@ npx playwright install-deps chromium
 npx playwright install chromium
 chown -R imbwatch:imbwatch "$APP"
 
-# 2 GB of swap: keeps Chromium from being killed if memory runs short
+# swap keeps Chromium from being killed when memory runs short (3 GB on 1-GB servers like Google's e2-micro)
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+SWAP=2G; [ "$MEM_MB" -lt 2000 ] && SWAP=3G
 if ! swapon --show | grep -q /swapfile; then
-  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab || true
+  fallocate -l "$SWAP" /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab || true
 fi
 
 cat > /etc/systemd/system/imb-watcher.service <<EOF
@@ -60,7 +62,6 @@ ExecStartPre=-/usr/bin/curl -fsSL $BASE/watcher.mjs -o $APP/watcher.mjs
 ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1280x900x24" /usr/bin/node $APP/watcher.mjs
 Restart=always
 RestartSec=20
-MemoryMax=2500M
 
 [Install]
 WantedBy=multi-user.target

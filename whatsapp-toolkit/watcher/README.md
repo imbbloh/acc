@@ -1,4 +1,4 @@
-# Cloud watcher (Oracle Cloud Always Free)
+# Cloud watcher (Oracle Cloud Always Free or Google Cloud free e2-micro)
 
 Keeps WhatsApp Web open on a free cloud server with the toolkit in **watcher mode**, so the phone orders page stays up to date without a laptop. It reads only and never sends messages. It shows as one of your WhatsApp **Linked devices**.
 
@@ -18,6 +18,19 @@ Keeps WhatsApp Web open on a free cloud server with the toolkit in **watcher mod
    `curl -fsSL https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/watcher/install.sh | sudo bash`
 5. **Link WhatsApp:** open the orders page **on a laptop**. It shows a QR code within a minute or two. On your phone: WhatsApp → Settings → **Linked devices → Link a device** → scan it.
 6. The orders page now shows **☁️ Cloud watcher online**.
+
+## Google Cloud instead of Oracle
+
+1. Sign up at https://console.cloud.google.com (card for verification; you get a 90-day trial credit). To keep the server after 90 days, choose **Activate full account** – the free e2-micro stays free, and a **budget alert of $1** (Billing → Budgets & alerts) warns you if anything ever costs money.
+2. **Compute Engine → VM instances → Create instance** (enable the API if asked):
+   - Region **us-west1 (Oregon)** (free tier is US-only: us-west1, us-central1, us-east1)
+   - Machine type **E2 → e2-micro**
+   - Boot disk → **Change** → **Ubuntu 24.04 LTS (x86/64)**, disk type **Standard persistent disk**, **30 GB**
+   - **Create** (the price estimate shown ignores the free tier)
+3. Click **SSH** next to the instance (opens a terminal in your browser) and run the same install line as step 4 above.
+4. Link WhatsApp as in step 5.
+
+The e2-micro has 1 GB of memory, so the installer adds swap and runs Chromium in a lean mode; it may be slower to start.
 
 ## Good to know
 - WhatsApp allows **4 linked devices** besides your phone (e.g. 2 laptops + iPad + watcher).
