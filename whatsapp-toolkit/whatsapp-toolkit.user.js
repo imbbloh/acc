@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:30b');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -1386,7 +1386,8 @@
       '<div class="bar"><input placeholder="Search item, buyer or number…" value="' + esc(st.q) + '"></div>' +
       '<div class="stats"><span class="stat"><b>' + buyers + '</b>orders open</span><span class="stat"><b>' + active.reduce((s, o) => s + (+o.qty || 0), 0) + '</b>items</span><span class="stat"><b>' + money(bal) + '</b>balances due</span></div>' +
       '<div class="bd">' + body + '</div>' +
-      '<div class="ft">Click a buyer to open the chat · archive a chat = order completed' + (listAt ? ' · list checked ' + new Date(listAt).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') + '</div>';
+      '<div class="ft">Click a buyer to open the chat · archive a chat = order completed' + (listAt ? ' · list checked ' + new Date(listAt).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') +
+        (lsGet(P + '-scanAt', 0) ? ' · all chats scanned ' + (new Date(lsGet(P + '-scanAt', 0)).toDateString() === new Date().toDateString() ? '' : fmtDate(lsGet(P + '-scanAt', 0)) + ' ') + new Date(lsGet(P + '-scanAt', 0)).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') + '</div>';
 
     const inp = pn.querySelector('.bar input');
     inp.oninput = () => { st.q = inp.value; st.who = ''; const pos = inp.selectionStart; render(); const n = document.querySelector('#' + P + ' .bar input'); n.focus(); n.setSelectionRange(pos, pos); };
