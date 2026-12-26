@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-24 22:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -1223,7 +1223,9 @@
   #${P} .b .l1,#${P} .card .l1{display:flex;align-items:center;gap:8px}
   #${P} .b .l1 b,#${P} .card .l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #${P} .tag{font-size:11.5px;font-weight:600;border-radius:9px;padding:1px 8px;white-space:nowrap}
-  #${P} .t-dlv{background:#ede9fe;color:#5b21b6}#${P} .t-ready{background:#e0f2fe;color:#075985}#${P} .t-bal{background:#fef3c7;color:#92400e}#${P} .t-paid{background:#dcfce7;color:#166534}#${P} .t-done{background:#e5e7eb;color:#4b5563}
+  #${P} .t-dlv{background:#ede9fe;color:#5b21b6}#${P} .t-ready{background:#e0f2fe;color:#075985}#${P} .t-bal{background:#fef3c7;color:#92400e}#${P} .t-paid{background:#dcfce7;color:#166534}#${P} .t-done{background:#e5e7eb;color:#4b5563}#${P} .t-open{background:#f0f2f5;color:#54656f}
+  #${P} select.stsel{appearance:none;-webkit-appearance:none;border:0;cursor:pointer;font-family:inherit;line-height:1.5;padding:1px 20px 1px 9px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 11px) 55%,calc(100% - 7px) 55%;background-size:4px 4px;background-repeat:no-repeat}
+  #${P} select.stsel:hover{filter:brightness(.95)} #${P} select.stsel option{background:#fff;color:#111b21}
   #${P} .who{padding:2px 4px 8px}
   #${P} .card{border:1px solid #e9edef;border-radius:10px;padding:10px 12px;margin:0 4px}
   #${P} .card .l1 b{font-size:15px}
@@ -1296,15 +1298,22 @@
   function buyerLine(b, qty) {
     return '<div class="b ln"' + attrs(b) + ' title="Show this buyer and open the chat"><span class="w"><b>' + esc(b.buyer) + '</b>' + (qty > 1 ? ' <span class="x">×' + qty + '</span>' : '') + '</span>' + balTag(b) + '</div>';
   }
+  // the status pill on a buyer's page is a dropdown: pick a status by hand, or ↺ Auto to go back to the detected one
+  function statusPick(b) {
+    const cur = b.done ? (b.via ? 'shipped' : 'done') : b.collect ? 'collect' : b.delivery ? 'delivery' : b.ready ? 'ready' : 'open';
+    const cls = { open: 't-open', ready: 't-ready', collect: 't-ready', delivery: 't-dlv', shipped: 't-done', done: 't-done' }[cur];
+    const opts = [['open', 'Open'], ['ready', 'Ready'], ['collect', 'Collection'], ['delivery', 'Delivery'], ['shipped', 'Shipped'], ['done', 'Completed']];
+    return '<select class="tag stsel ' + cls + '" title="' + (b.ms ? 'Status set by hand – change it here' : 'Detected status – change it here') + '">' +
+      opts.map(([v, l]) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + l + (v === cur && b.ms ? ' ✋' : '') + '</option>').join('') +
+      (b.ms ? '<option value="auto">↺ Auto (detected)</option>' : '') + '</select>';
+  }
   // one buyer, everything about the order
   function buyerDetail(b) {
     return '<div class="who"><button class="ic back" data-a="all">← All orders</button></div>' +
-      '<div class="card"' + attrs(b) + '><div class="l1"><b>' + esc(b.buyer) + '</b>' + balTag(b) + '</div>' +
+      '<div class="card"' + attrs(b) + '><div class="l1"><b>' + esc(b.buyer) + '</b>' + statusPick(b) + (b.done ? '' : b.bal > 0 ? '<span class="tag t-bal">Bal ' + money(b.bal) + '</span>' : '<span class="tag t-paid">Paid</span>') + '</div>' +
       '<div class="sub">' + esc(b.phone) + (b.date ? ' · ordered ' + esc(fmtDate(b.date)) : '') + '</div>' +
       '<ul>' + b.items.map((i) => '<li><span class="q">' + i.qty + '×</span> ' + esc(i.item) + '</li>').join('') + '</ul>' +
       (b.notes.length ? '<div class="note">' + esc(b.notes[0].replace(/(\s*\/\s*)+/g, ' · ')) + '</div>' : '') +
-      '<div class="stl">Status' + (b.ms ? ' <small>(set by hand)</small>' : '') + '</div><div class="sts">' + [['open', 'Open'], ['ready', 'Ready'], ['collect', 'Collection'], ['delivery', 'Delivery'], ['shipped', 'Shipped'], ['done', 'Completed'], ['auto', '↺ Auto']]
-        .map(([s, l]) => '<button class="ic' + (b.ms === s ? ' on' : '') + '" data-st="' + s + '" title="' + (s === 'auto' ? 'Go back to the status the script detects' : 'Set this order to ' + l) + '">' + l + '</button>').join('') + '</div>' +
       '<div class="acts"><button class="ic" data-a="openchat">Open chat</button><button class="ic" data-a="add" title="Add another order for this buyer">➕ Add order</button>' +
       [...b.mids].map((id) => '<button class="ic" data-a="edit" data-id="' + esc(id) + '" title="Edit the order you added by hand">✏️ Edit</button><button class="ic" data-a="del" data-id="' + esc(id) + '" title="Delete the order you added by hand">🗑</button>').join('') +
       '<button class="ic" data-ex="' + esc(b.key) + '" data-title="' + esc(b.chat) + '">🚫 Not an order</button></div></div>';
@@ -1380,6 +1389,12 @@
     inp.oninput = () => { st.q = inp.value; st.who = ''; const pos = inp.selectionStart; render(); const n = document.querySelector('#' + P + ' .bar input'); n.focus(); n.setSelectionRange(pos, pos); };
     if (hadFocus) inp.focus();
     pn.querySelector('.bd').scrollTop = keep;
+    pn.onchange = (e) => {
+      const sel = e.target.closest('.stsel'); if (!sel) return;
+      const c = pn.querySelector('.card'); if (!c) return;
+      setStatus(c.dataset.key, sel.value); render();
+      toast(sel.value === 'auto' ? '↺ Back to the detected status' : '✓ Status set to ' + sel.options[sel.selectedIndex].text.replace(' ✋', ''));
+    };
     pn.onclick = (e) => {
       const t = e.target;
       const a = t.closest('[data-a]');
