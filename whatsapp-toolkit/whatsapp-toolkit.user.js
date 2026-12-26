@@ -1512,6 +1512,9 @@
     for (let t = 0; t < 180 && !document.querySelector('#pane-side [role="row"], #pane-side [role="listitem"]'); t++) await sleep(1000);
     await sleep(8000);
     for (;;) {
+      // auto-lists just switched on: check every chat once, so chats without new messages get sorted too
+      if (hooks.listsOn() && !lsGet('imb-lists-pass', false)) { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', 'true'); }
+      if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
       try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
       try { writeSnapshot(); } catch {}
       await sleep(90e3);
