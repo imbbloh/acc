@@ -58,7 +58,7 @@ Environment=DATA_DIR=/var/lib/imb-watcher/profile
 Environment=TZ=Asia/Singapore
 WorkingDirectory=$APP
 # pick up the newest watcher on every (re)start; keep the old one if GitHub can't be reached
-ExecStartPre=-/usr/bin/curl -fsSL $BASE/watcher.mjs -o $APP/watcher.mjs
+ExecStartPre=-/bin/sh -c 'curl -fsSL "$BASE/watcher.mjs?t=\$\$(date +%%s)" -o $APP/watcher.mjs'
 ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1280x900x24" /usr/bin/node $APP/watcher.mjs
 Restart=always
 RestartSec=20
