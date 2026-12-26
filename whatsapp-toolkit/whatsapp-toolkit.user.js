@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 21:55');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-26 22:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {} };
 
 
@@ -1508,7 +1508,15 @@
   (async () => {
     if (!lsGet('imb-autoscan', true)) return;
     for (let t = 0; t < 90 && !document.querySelector('#pane-side [role="row"], #pane-side [role="listitem"]'); t++) await sleep(1000);
-    await sleep(4000);                                     // a moment for WhatsApp to finish drawing the list
+    // start as soon as WhatsApp has finished syncing: the chat list has stopped changing for 1.5 s (at most 10 s).
+    // Reading it mid-sync would see old last messages and skip chats whose new messages hadn't arrived yet.
+    await new Promise((res) => {
+      const pane = document.querySelector('#pane-side'); if (!pane) return res();
+      let quiet = setTimeout(done, 1500); const cap = setTimeout(done, 10000);
+      const mo = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 1500); });
+      mo.observe(pane, { childList: true, subtree: true, characterData: true });
+      function done() { mo.disconnect(); clearTimeout(quiet); clearTimeout(cap); res(); }
+    });
     if (!lsGet('imb-autoscan', true) || scanning) return;
     const ago = Date.now() - lsGet(P + '-scanAt', 0);
     if (ago < 10 * 60e3) { toast('Chats were checked ' + Math.max(1, Math.round(ago / 60e3)) + ' min ago – next automatic check after 10 min'); return; }
