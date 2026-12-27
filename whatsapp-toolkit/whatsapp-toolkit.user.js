@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:30');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:45');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
@@ -891,20 +891,40 @@
   const DELIVERY = /confirm\s+(?:the\s+)?(?:above\s+)?details\s+for\s+delivery|we\s+will\s+pack\s+and\s+update/i;
   const ADDRESS = /\b(?:blk|block)\s*\d+|\bS\s?\d{6}\b|singapore\s+\d{6}\b|#\d{1,3}-\d{1,5}\b/i;     // a Singapore delivery address
   const deliveryAt = () => lsGet(P + '-delivery', {});
-  // the buyer's delivery address out of a message: an "Address:" line (up to 3 lines), else the lines that look like an address
-  function findAddress(t) {
-    const lab = t.match(/(?:full\s+)?(?:delivery\s+|shipping\s+|mailing\s+)?address\s*[:：\-]\s*([^\n]*(?:\n(?!\s*(?:name|contact|phone|tel|mobile|hp|bal|balance|items?|qty|quantity|remarks?|we['’]ve|thanks?)\b)[^\n]+){0,2})/i);
-    let a = lab ? lab[1] : '';
-    if (!a.trim()) {
-      const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
-      const i = lines.findIndex((l) => ADDRESS.test(l));
-      if (i < 0) return '';
-      const st = /\b(?:street|st|road|rd|avenue|ave|drive|dr|crescent|cres|lane|ln|walk|close|way|link|park|place|pl|terrace|view|central|north|south|east|west)\b/i;
-      const from = i > 0 && st.test(lines[i - 1]) && !/:\s*$/.test(lines[i - 1]) ? i - 1 : i;
-      a = lines.slice(from, i + 2).filter((l, j) => j === 0 || ADDRESS.test(l) || st.test(l) || /^\d{6}$/.test(l)).join(', ');
-    }
-    a = a.replace(/\s*\n\s*/g, ', ').replace(/\s{2,}/g, ' ').replace(/^[,\s]+|[,\s.]+$/g, '').trim();
+  // the buyer's delivery address out of a message: the "Address:" part, or the lines that look like an address,
+  // then trimmed to just the address – from "Blk 12…" / "21 Toh Tuck Road…" up to the postal code
+  const ST_WORD = /\b(?:street|st|road|rd|avenue|ave|drive|dr|crescent|cres|lane|ln|walk|close|way|link|park|place|pl|terrace|view|central|north|south|east|west|jalan|lorong|bukit|upper|hill|rise|grove|gardens?|heights?)\b/i;
+  const POSTAL = /\b(?:singapore|s)\s?\(?\d{6}\)?|(?<![\d-])\d{6}(?![\d-])/i;
+  const UNIT = /#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i;
+  function cleanAddress(a) {
+    a = String(a || '').replace(/\s*\n\s*/g, ', ').replace(/\s{2,}/g, ' ');
+    const st = a.search(/\b(?:blk|block)\s*\d+|\b\d{1,4}[a-z]?\s+(?:[a-z'.]+\s+){0,4}(?:street|st|road|rd|avenue|ave|drive|dr|crescent|cres|lane|ln|walk|close|way|link|jalan|lorong)\b/i);
+    if (st > 0) a = a.slice(st);
+    const pc = a.match(POSTAL);
+    if (pc) a = a.slice(0, pc.index + pc[0].length);
+    else a = a.replace(/\s+(?:by|via|thru|through)\s+(?:courier|delivery|post|mail)\b.*$/i, '').replace(/[,.;!]?\s*(?:thanks?|thank you|tq|ty)\b.*$/i, '');
+    a = a.replace(/^[,\s:–-]+|[,\s.;:–-]+$/g, '').trim();
     return a.length >= 6 ? a.slice(0, 140) : '';
+  }
+  const addrScore = (a) => (a ? 1 : 0) + (POSTAL.test(a) ? 2 : 0) + (UNIT.test(a) ? 1 : 0) + (/\b(?:blk|block)\b|\d/i.test(a) && ST_WORD.test(a) ? 1 : 0);
+  function findAddress(t) {
+    const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
+    const isLabel = (l) => /^(?:name|contact|phone|tel|mobile|hp|bal|balance|items?|qty|quantity|remarks?|payment|total|we['’]ve|thanks?)\b/i.test(l);
+    const addrish = (l) => ADDRESS.test(l) || POSTAL.test(l) || UNIT.test(l) || (ST_WORD.test(l) && /\d/.test(l));
+    let i = lines.findIndex((l) => /\baddress\b\s*[:：\-]/i.test(l)), from;
+    if (i >= 0) { lines[i] = lines[i].replace(/^.*?\baddress\b\s*[:：\-]\s*/i, ''); from = lines[i] ? i : i + 1; }
+    else {
+      i = lines.findIndex((l) => ADDRESS.test(l) || (ST_WORD.test(l) && /\d/.test(l) && !isLabel(l)));
+      if (i < 0) return '';
+      from = i > 0 && ST_WORD.test(lines[i - 1]) && !ADDRESS.test(lines[i - 1]) && !isLabel(lines[i - 1]) ? i - 1 : i;
+    }
+    const take = [];
+    for (let j = from; j < lines.length && take.length < 4; j++) {
+      if (take.length && (isLabel(lines[j]) || !addrish(lines[j]))) break;
+      take.push(lines[j]);
+      if (POSTAL.test(lines[j])) break;                  // the postal code ends an address
+    }
+    return cleanAddress(take.join('\n'));
   }
   const OWN_ADDR = /615\s+Woodlands\s+Ave(?:nue)?\s+4[^\n]*|(?:singapore\s+|S\s?)730615/gi;     // your collection point is not a delivery address
   const COLLECT = /collection\s+of\s+items?\b|collection\s+slots?\b[\s\S]{0,80}\b(?:confirm|booked)|self[- ]?collect(?:ion)?\s+(?:confirmed|booked)|see\s+you\s+(?:soon|at|then|tomorrow)[\s\S]{0,60}woodlands|appointment[\s\S]{0,40}woodlands/i;
@@ -954,7 +974,7 @@
       if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(noOwnAddr))) {   // (the Collection message itself mentions packing and your address)
         const dv = deliveryAt(), cur = dv[key], addr = findAddress(noOwnAddr);
         if (!cur || cur.at < at0) { dv[key] = { at: at0, ...(addr ? { addr } : cur && cur.addr ? { addr: cur.addr } : {}) }; lsSet(P + '-delivery', dv); found++; }
-        else if (addr && !cur.addr) { cur.addr = addr; lsSet(P + '-delivery', dv); found++; }
+        else if (addr && addrScore(addr) > addrScore(cleanAddress(cur.addr))) { cur.addr = addr; lsSet(P + '-delivery', dv); found++; }   // a more complete address in an older message
         if (!ADDRESS.test(noOwnAddr) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
       }
       { const rd = readyAt(); if (m0 && rd[key] && !rd[key].void && rd[key].at === at0 && !READY.test(allText)) { rd[key].void = true; lsSet(P + '-ready', rd); found++; } }   // marked by an older, looser rule
@@ -1166,7 +1186,7 @@
         // a booked collection slot counts on its own. The later choice wins.
         const rAt = rdy[k] && !rdy[k].void && rdy[k].at >= start ? rdy[k].at : 0;
         const dAt = rAt && dlv[k] && dlv[k].at >= rAt ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;
-        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '', addr: (dlv[k] && dlv[k].addr) || '' };
+        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '', addr: cleanAddress(dlv[k] && dlv[k].addr) };
         // a status you set by hand holds until something newer happens (a new order, or a newer message / archive)
         const ov = sts[k], autoAt = Math.max(start, rAt, dAt, cAt, byShip ? sh.at : 0, doneAt && doneAt >= start ? doneAt : 0);
         if (ov && ov.s && ov.s !== 'auto' && ov.at >= autoAt) {
@@ -1545,7 +1565,7 @@
       // auto-lists just switched on: check every chat once, so chats without new messages get sorted too
       if (hooks.listsOn() && localStorage.getItem('imb-lists-pass') !== '2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', '2'); }
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
-      if (localStorage.getItem('imb-full-pass') !== 'addr1') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr1'); }   // new info to read (delivery addresses): check every chat once
+      if (localStorage.getItem('imb-full-pass') !== 'addr2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr2'); }   // new info to read (delivery addresses): check every chat once
       try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
       try { writeSnapshot(); } catch {}
       await sleep(90e3);
