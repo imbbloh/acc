@@ -51,6 +51,14 @@
   .setup .go{width:100%;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px;font:inherit;font-weight:600}
   .err{color:#b91c1c;font-size:13px;margin-top:8px}
   small.h{color:var(--mut);font-size:13px}
+  .card,.ln{cursor:pointer}
+  body.focusing #chips,body.focusing #sum,body.focusing #tabs,body.focusing #q,body.focusing #wt{display:none}
+  .back{border:0;background:#fff;border-radius:18px;padding:8px 14px;font:inherit;font-size:15px;margin:6px 4px 4px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .card.focus{padding:18px;border:2px solid var(--g);font-size:17px}
+  .card.focus .l1 b{font-size:20px;white-space:normal}
+  .card.focus .items{font-size:18px;line-height:1.6;margin-top:10px}
+  .card.focus .addr{font-size:16px;margin-top:10px}
+  .tapchat{margin-top:14px;text-align:center;background:var(--g);color:#fff;border-radius:10px;padding:10px;font-weight:600;font-size:15px}
   .wt{margin:0 14px 6px;font-size:12px;color:var(--mut)} .wt.bad{color:#b45309}
   .qr{background:#fff;border-radius:12px;padding:16px;margin:8px 10px;text-align:center}
   .qr img{width:230px;height:230px;image-rendering:pixelated;background:#fff;padding:8px}
@@ -83,7 +91,7 @@
   const money = (n) => '$' + (Math.round(n * 100) / 100).toString();
   const day = (t) => t ? new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '';
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-  let data = null, st = { t: 'open', s: '', q: '' };
+  let data = null, st = { t: 'open', s: '', q: '', focus: '' };
   try { data = JSON.parse(ls.get('ord-cache') || 'null'); } catch {}
 
   async function gh(path, token) {
@@ -129,10 +137,12 @@
   const matches = (o) => !st.q || (o.n + ' ' + o.c + ' ' + o.p + ' ' + (o.a || '') + ' ' + o.i.map((x) => x[0]).join(' ')).toLowerCase().includes(st.q);
   const pill = (o) => '<span class="tag t-' + o.s + '">' + LABEL[o.s] + (o.s === 'shipped' && o.v ? ' · ' + esc(o.v) : '') + '</span>';
   const balPill = (o) => o.d ? '' : o.b > 0 ? '<span class="tag t-bal">Bal ' + money(o.b) + '</span>' : '<span class="tag t-paid">Paid</span>';
-  function card(o) {
-    const href = waLink(o), tag = href ? 'a' : 'div';
-    return '<' + tag + ' class="card"' + (href ? ' href="' + href + '"' : '') + '><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
-      '<div class="items">' + o.i.map(([n, q]) => '<div>' + (+q || 1) + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div></' + tag + '>';
+  // a card: first tap shows only this order (for packing); in that view, tapping it opens the WhatsApp chat
+  function card(o, focused) {
+    const href = focused ? waLink(o) : '', tag = href ? 'a' : 'div';
+    return '<' + tag + ' class="card' + (focused ? ' focus' : '') + '" data-k="' + esc(o.k) + '"' + (href ? ' href="' + href + '"' : '') + '><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
+      '<div class="items">' + o.i.map(([n, q]) => '<div>' + (+q || 1) + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div>' +
+      (focused ? '<div class="tapchat">' + (href ? '💬 Tap to open the WhatsApp chat' : 'No phone number – open the chat from WhatsApp') + '</div>' : '') + '</' + tag + '>';
   }
   function render(err) {
     if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
@@ -158,6 +168,13 @@
     const bal = open.reduce((a, o) => a + (+o.b || 0), 0), items = open.reduce((a, o) => a + o.i.reduce((x, i) => x + (+i[1] || 0), 0), 0);
     $('#sum').innerHTML = '<span><b>' + open.length + '</b> open</span><span><b>' + items + '</b> items</span><span><b>' + money(bal) + '</b> due</span>';
     let html = '';
+    const f = st.focus && all.find((o) => o.k === st.focus);
+    if (st.focus && !f) st.focus = '';
+    document.body.classList.toggle('focusing', !!f);
+    if (f) {
+      $('#out').innerHTML = '<button class="back" data-back="1">← All orders</button>' + card(f, true);
+      return;
+    }
     if (st.t === 'open') {
       const list = open.filter((o) => (!st.s || o.s === st.s) && matches(o)).sort((a, b) => (a.t || 0) - (b.t || 0));
       html = list.map(card).join('');
@@ -169,13 +186,22 @@
       for (const o of open) { if (st.s && o.s !== st.s) continue; for (const [n, q] of o.i) { if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue; if (!by.has(n)) by.set(n, []); by.get(n).push([o, q]); } }
       html = [...by.entries()].sort((a, b) => b[1].reduce((x, y) => x + y[1], 0) - a[1].reduce((x, y) => x + y[1], 0)).map(([n, rows]) =>
         '<div class="grp"><span>' + esc(n) + '</span><span>' + rows.reduce((x, y) => x + (+y[1] || 0), 0) + '</span></div><div class="box">' +
-        rows.map(([o, q]) => { const h = waLink(o), t = h ? 'a' : 'div'; return '<' + t + ' class="ln"' + (h ? ' href="' + h + '"' : '') + '><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</' + t + '>'; }).join('') + '</div>').join('');
+        rows.map(([o, q]) => { const t = 'div'; return '<' + t + ' class="ln" data-k="' + esc(o.k) + '"><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</' + t + '>'; }).join('') + '</div>').join('');
     }
     $('#out').innerHTML = html || '<div class="empty">' + (st.q || st.s ? 'Nothing matches.' : st.t === 'done' ? 'No completed orders in the last 14 days.' : 'No open orders 🎉') + '</div>';
   }
-  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.t = b.dataset.t; for (const x of $('#tabs').children) x.classList.toggle('on', x === b); render(); };
-  $('#chips').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; st.s = b.dataset.s; render(); };
-  $('#q').oninput = (e) => { st.q = e.target.value.trim().toLowerCase(); render(); };
+  // tap an order → only that order; "← All orders" (or swiping back) → the list again
+  const unfocus = () => { if (st.focus) { st.focus = ''; render(); window.scrollTo(0, st.y || 0); } };
+  $('#out').onclick = (e) => {
+    if (e.target.closest('[data-back]')) { history.state && history.state.focus ? history.back() : unfocus(); return; }
+    const c = e.target.closest('[data-k]');
+    if (!c || c.classList.contains('focus')) return;           // the focused card is a link to the chat
+    st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
+  };
+  window.addEventListener('popstate', unfocus);
+  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.t = b.dataset.t; for (const x of $('#tabs').children) x.classList.toggle('on', x === b); render(); };
+  $('#chips').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; st.focus = ''; st.s = b.dataset.s; render(); };
+  $('#q').oninput = (e) => { st.focus = ''; st.q = e.target.value.trim().toLowerCase(); render(); };
   $('#ref').onclick = () => load();
   $('#menu').onclick = () => { data = null; setup(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
