@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 14:05');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
@@ -61,7 +61,19 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-delivery' || k === 'wor-collect') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      // delivery marks: the newer mark wins, but the most complete address is kept from either side
+      if (k === 'wor-delivery') {
+        const sc = (a) => (!a ? 0 : 1 + (/\d{6}/.test(a) ? 2 : 0) + (/#\s?\d/.test(a) ? 1 : 0));
+        const x = parse(a, {}), y = parse(b, {});
+        for (const [c, n] of Object.entries(y)) {
+          const o = x[c], win = !o || (n.at || 0) > (o.at || 0) ? { ...n } : { ...o }, lose = win === n ? o : n;
+          const best = [o && o.addr, n.addr].filter(Boolean).sort((p, q) => sc(q) - sc(p))[0];
+          if (best) win.addr = best;
+          x[c] = win;
+        }
+        return JSON.stringify(x);
+      }
       if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
       return null;
     }
@@ -973,7 +985,10 @@
       const noOwnAddr = allText.replace(OWN_ADDR, '');
       if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(noOwnAddr))) {   // (the Collection message itself mentions packing and your address)
         const dv = deliveryAt(), cur = dv[key], addr = findAddress(noOwnAddr);
-        if (!cur || cur.at < at0) { dv[key] = { at: at0, ...(addr ? { addr } : cur && cur.addr ? { addr: cur.addr } : {}) }; lsSet(P + '-delivery', dv); found++; }
+        if (!cur || cur.at < at0) {      // newer mark – but keep the more complete address (a later "to Blk 247 Jurong East" mustn't replace the full one)
+          const keep = cur && cur.addr && addrScore(cleanAddress(cur.addr)) >= addrScore(addr) ? cur.addr : (addr || (cur && cur.addr));
+          dv[key] = { at: at0, ...(keep ? { addr: keep } : {}) }; lsSet(P + '-delivery', dv); found++;
+        }
         else if (addr && addrScore(addr) > addrScore(cleanAddress(cur.addr))) { cur.addr = addr; lsSet(P + '-delivery', dv); found++; }   // a more complete address in an older message
         if (!ADDRESS.test(noOwnAddr) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
       }
@@ -1565,7 +1580,7 @@
       // auto-lists just switched on: check every chat once, so chats without new messages get sorted too
       if (hooks.listsOn() && localStorage.getItem('imb-lists-pass') !== '2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', '2'); }
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
-      if (localStorage.getItem('imb-full-pass') !== 'addr2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr2'); }   // new info to read (delivery addresses): check every chat once
+      if (localStorage.getItem('imb-full-pass') !== 'addr3') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr3'); }   // new info to read (delivery addresses): check every chat once
       try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
       try { writeSnapshot(); } catch {}
       await sleep(90e3);
