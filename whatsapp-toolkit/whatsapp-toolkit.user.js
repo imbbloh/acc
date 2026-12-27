@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 14:05');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 14:20');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -74,6 +74,16 @@
         }
         return JSON.stringify(x);
       }
+      // delivery addresses: saved once per order – the complete one stays (the first one found if both are complete)
+      if (k === 'wor-addr') {
+        const sc = (a) => (!a ? 0 : 1 + (/\d{6}/.test(a) ? 2 : 0) + (/#\s?\d/.test(a) ? 1 : 0));
+        const x = parse(a, {}), y = parse(b, {});
+        for (const [c, n] of Object.entries(y)) {
+          const o = x[c];
+          if (!o || (n.since || 0) > (o.since || 0) || ((n.since || 0) === (o.since || 0) && (sc(n.addr) > sc(o.addr) || (sc(n.addr) === sc(o.addr) && (n.at || 0) < (o.at || 0))))) x[c] = n;
+        }
+        return JSON.stringify(x);
+      }
       if (k === 'wor-archived') { const x = parse(a, {}), y = parse(b, {}); for (const [c, t] of Object.entries(y)) x[c] = Math.max(x[c] || 0, t); return JSON.stringify(x); }
       return null;
     }
@@ -85,7 +95,7 @@
         const f = g.files && g.files[FILE];
         let content = f ? f.content : '{}';
         if (f && f.truncated) throw new Error('Sync data is too large');
-        const remote = (parse(content, {}).keys) || {}, m = meta(), out = {};
+        const remote = (parse(content, {}).keys) || {}, m = meta(), out = { ...remote };   // keys a newer version added stay as they are
         let localChanged = false, remoteChanged = false;
         applying = true;
         for (const k of KEYS) {
@@ -752,6 +762,7 @@
   const aliasText = () => lsGet(P + '-aliases', DEFAULT_ALIASES);
   const excluded = () => lsGet(P + '-excluded', {});        // { chatKey: chat title } – chats you've taken out of the orders
   const manual = () => lsGet(P + '-manual', {});           // { id: { chat, buyer, items:[{item,qty}], bal, date, at, del? } } – orders you added by hand
+  const addrs = () => lsGet(P + '-addr', {});            // { chatKey: { addr, at, since } } – the delivery address, saved once per order
   const statusSet = () => lsGet(P + '-status', {});        // { chatKey: { s, at } } – status you set by hand (a newer automatic one wins)
   function setStatus(key, s) { const m = statusSet(); m[key] = { s, at: Date.now() }; lsSet(P + '-status', m); }
   function saveManual(id, o) { const m = manual(); m[id] = { ...o, at: Date.now() }; lsSet(P + '-manual', m); }
@@ -983,13 +994,19 @@
       // buyer chose courier: your "confirm above details for delivery" / "we will pack and update…" message,
       // or a note of yours with a delivery address → status Delivery (checked before Ready: an address note is also an order note)
       const noOwnAddr = allText.replace(OWN_ADDR, '');
-      if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(noOwnAddr))) {   // (the Collection message itself mentions packing and your address)
-        const dv = deliveryAt(), cur = dv[key], addr = findAddress(noOwnAddr);
-        if (!cur || cur.at < at0) {      // newer mark – but keep the more complete address (a later "to Blk 247 Jurong East" mustn't replace the full one)
-          const keep = cur && cur.addr && addrScore(cleanAddress(cur.addr)) >= addrScore(addr) ? cur.addr : (addr || (cur && cur.addr));
-          dv[key] = { at: at0, ...(keep ? { addr: keep } : {}) }; lsSet(P + '-delivery', dv); found++;
+      // the buyer's delivery address: saved once per order. Kept until a new order from this buyer,
+      // unless the saved one is incomplete (no postal code / unit) and a fuller one turns up.
+      {
+        const ad = findAddress(noOwnAddr);
+        if (ad) {
+          const all = addrs(), cur = all[key], since = (notes()[key] || {}).since || 0;
+          const newOrder = cur && since && (cur.since || 0) < since && at0 >= since;
+          if (!cur || newOrder || (addrScore(ad) > addrScore(cur.addr) && addrScore(cur.addr) < 5)) { all[key] = { addr: ad, at: at0, since }; lsSet(P + '-addr', all); found++; }
         }
-        else if (addr && addrScore(addr) > addrScore(cleanAddress(cur.addr))) { cur.addr = addr; lsSet(P + '-delivery', dv); found++; }   // a more complete address in an older message
+      }
+      if (!READY.test(allText) && (DELIVERY.test(allText) || ADDRESS.test(noOwnAddr))) {   // (the Collection message itself mentions packing and your address)
+        const dv = deliveryAt(), cur = dv[key];
+        if (!cur || cur.at < at0) { dv[key] = { ...(cur || {}), at: at0 }; lsSet(P + '-delivery', dv); found++; }
         if (!ADDRESS.test(noOwnAddr) || !(parseNote(allText))) continue;          // an address note is still read as the order note below
       }
       { const rd = readyAt(); if (m0 && rd[key] && !rd[key].void && rd[key].at === at0 && !READY.test(allText)) { rd[key].void = true; lsSet(P + '-ready', rd); found++; } }   // marked by an older, looser rule
@@ -1190,7 +1207,7 @@
         note: i === 0 ? 'Added by hand' : 'Same order', src: 'manual',
       })));
     }
-    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt(), clt = collectAt(), sts = statusSet();
+    const ex = excluded(), shp = shipped(), rdy = readyAt(), dlv = deliveryAt(), clt = collectAt(), sts = statusSet(), ads = addrs();
     for (const [k, os] of Object.entries(byChat)) {
       if (ex[k]) continue;
       const doneAt = arch[k], sh = shp[k];
@@ -1201,7 +1218,7 @@
         // a booked collection slot counts on its own. The later choice wins.
         const rAt = rdy[k] && !rdy[k].void && rdy[k].at >= start ? rdy[k].at : 0;
         const dAt = rAt && dlv[k] && dlv[k].at >= rAt ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;
-        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '', addr: cleanAddress(dlv[k] && dlv[k].addr) };
+        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '', addr: (ads[k] && ads[k].addr) || cleanAddress(dlv[k] && dlv[k].addr) };
         // a status you set by hand holds until something newer happens (a new order, or a newer message / archive)
         const ov = sts[k], autoAt = Math.max(start, rAt, dAt, cAt, byShip ? sh.at : 0, doneAt && doneAt >= start ? doneAt : 0);
         if (ov && ov.s && ov.s !== 'auto' && ov.at >= autoAt) {
@@ -1580,7 +1597,7 @@
       // auto-lists just switched on: check every chat once, so chats without new messages get sorted too
       if (hooks.listsOn() && localStorage.getItem('imb-lists-pass') !== '2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', '2'); }
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
-      if (localStorage.getItem('imb-full-pass') !== 'addr3') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr3'); }   // new info to read (delivery addresses): check every chat once
+      if (localStorage.getItem('imb-full-pass') !== 'addr4') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr4'); }   // new info to read (delivery addresses): check every chat once
       try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
       try { writeSnapshot(); } catch {}
       await sleep(90e3);

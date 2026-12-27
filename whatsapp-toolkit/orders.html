@@ -36,7 +36,7 @@
   .tag{font-size:12px;font-weight:600;border-radius:10px;padding:1px 8px;white-space:nowrap}
   .t-open{background:#f0f2f5;color:#54656f}.t-ready,.t-collect{background:#dbeafe;color:#1e40af}.t-delivery{background:#ede9fe;color:#5b21b6}
   .t-shipped,.t-done{background:#e5e7eb;color:#4b5563}.t-bal{background:#fef3c7;color:#92400e}.t-paid{background:#dcfce7;color:#166534}
-  .items{margin-top:4px;font-size:14px}
+  .items{margin-top:4px;font-size:14px;line-height:1.45}
   .meta{margin-top:3px;font-size:12px;color:var(--mut)}
   .addr{margin-top:4px;font-size:13px;color:#5b21b6;user-select:text;-webkit-user-select:text}
   .grp{margin:14px 4px 2px;font-size:13px;font-weight:600;color:var(--mut);display:flex;justify-content:space-between}
@@ -132,7 +132,7 @@
   function card(o) {
     const href = waLink(o), tag = href ? 'a' : 'div';
     return '<' + tag + ' class="card"' + (href ? ' href="' + href + '"' : '') + '><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
-      '<div class="items">' + esc(itemsText(o)) + '</div>' + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div></' + tag + '>';
+      '<div class="items">' + o.i.map(([n, q]) => '<div>' + (+q || 1) + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div></' + tag + '>';
   }
   function render(err) {
     if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
