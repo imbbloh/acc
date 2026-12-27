@@ -32,6 +32,9 @@ Keeps WhatsApp Web open on a free cloud server with the toolkit in **watcher mod
 
 The e2-micro has 1 GB of memory, so the installer adds swap and runs Chromium in a lean mode; it may be slower to start.
 
+## Updates
+The watcher updates itself: every 10 minutes it checks this repo, reloads WhatsApp Web when the toolkit changed, and replaces itself and restarts when the watcher changed. To force it now: `curl -fsSL https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/watcher/update.sh | sudo bash`
+
 ## Good to know
 - WhatsApp allows **4 linked devices** besides your phone (e.g. 2 laptops + iPad + watcher).
 - Open WhatsApp on your phone at least every ~14 days, or linked devices get logged out. If that happens the page shows the QR again.

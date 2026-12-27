@@ -5,6 +5,8 @@
 //
 // Settings come from /etc/imb-watcher.env:  GH_TOKEN=<GitHub token with the gist permission>
 import { chromium } from 'playwright';
+import { readFileSync, writeFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 
 const TOKEN = (process.env.GH_TOKEN || '').trim();
 const DATA = process.env.DATA_DIR || '/var/lib/imb-watcher/profile';
@@ -17,7 +19,10 @@ const CHROME = process.env.CHROME_PATH || undefined;
 import os from 'os';
 const LOW_MEM = process.env.LOW_MEM === '1' || os.totalmem() < 2.5 * 1024 ** 3;
 const LEAN = ['--renderer-process-limit=1', '--disable-features=site-per-process,Translate,MediaRouter,OptimizationHints', '--disable-site-isolation-trials', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--js-flags=--max-old-space-size=640'];
-const RELOAD_EVERY = 6 * 3600e3;          // fresh page (and newest toolkit) every 6 hours
+const RELOAD_EVERY = 6 * 3600e3;          // fresh page every 6 hours
+const UPDATE_EVERY = +process.env.UPDATE_EVERY || 10 * 60e3;           // look for a newer toolkit / watcher on GitHub every 10 minutes
+const REPO = process.env.REPO || 'imbbloh/acc';
+const SELF = fileURLToPath(import.meta.url);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 if (!TOKEN) { console.error('GH_TOKEN is missing – put it in /etc/imb-watcher.env'); process.exit(1); }
@@ -30,6 +35,14 @@ async function gh(method, path, body) {
   if (!r.ok) throw new Error('GitHub ' + r.status + (r.status === 401 ? ' (token wrong or expired)' : ''));
   return r.status === 204 ? null : r.json();
 }
+// newest commit on GitHub, so updates are fetched by commit (no stale caches)
+async function latestSha() {
+  const r = await fetch(API + '/repos/' + REPO + '/commits/main', { headers: { Authorization: 'token ' + TOKEN, Accept: 'application/vnd.github.sha', 'User-Agent': 'imb-watcher' } });
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  return (await r.text()).trim();
+}
+const RAW = process.env.RAW || 'https://raw.githubusercontent.com';
+const rawAt = (sha, path) => RAW + '/' + REPO + '/' + sha + '/whatsapp-toolkit/' + path;
 let gistId = '';
 async function findGist() {
   if (gistId) return gistId;
@@ -77,9 +90,11 @@ async function main() {
   }, { token: TOKEN, host: new URL(WA_URL).host });
 
   const page = ctx.pages()[0] || (await ctx.newPage());
-  let code = '';
+  let code = '', sha = '';
+  try { sha = await latestSha(); } catch (e) { log('could not check GitHub:', e.message); }
   async function inject() {
-    try { const r = await fetch(SCRIPT_URL + '?t=' + Date.now()); if (r.ok) code = await r.text(); } catch (e) { log('could not fetch toolkit:', e.message); }
+    const url = sha ? rawAt(sha, 'whatsapp-toolkit.user.js') : SCRIPT_URL + '?t=' + Date.now();
+    try { const r = await fetch(url); if (r.ok) code = await r.text(); } catch (e) { log('could not fetch toolkit:', e.message); }
     if (!code) return;
     try { await page.waitForSelector('body', { timeout: 60e3 }); await page.addScriptTag({ content: code }); log('toolkit started'); }
     catch (e) { log('toolkit inject failed:', e.message); }
@@ -87,7 +102,7 @@ async function main() {
   async function open() { await page.goto(WA_URL, { waitUntil: 'domcontentloaded', timeout: 120e3 }); await inject(); }
   page.on('crash', () => { log('page crashed – exiting so the service restarts'); process.exit(2); });
   await open();
-  let openedAt = Date.now(), lastQr = '';
+  let openedAt = Date.now(), lastQr = '', checkedAt = Date.now();
 
   let linking = false;
   for (;;) {
@@ -113,6 +128,22 @@ async function main() {
         const b = await page.$('text=/^Use here$/i'); if (b) { await b.click(); log('clicked "Use here"'); }
       } else await report('starting');
       if (Date.now() - openedAt > RELOAD_EVERY && st.ready) { log('scheduled reload'); await open(); openedAt = Date.now(); }
+      // self-update: a new commit → newer watcher program? replace it and restart (systemd starts it again);
+      // otherwise reload WhatsApp Web with the newer toolkit
+      if (Date.now() - checkedAt > UPDATE_EVERY) {
+        checkedAt = Date.now();
+        try {
+          const now = await latestSha();
+          if (now && now !== sha) {
+            const r = await fetch(rawAt(now, 'watcher/watcher.mjs'));
+            const next = r.ok ? await r.text() : '';
+            if (next && next !== readFileSync(SELF, 'utf8')) {
+              writeFileSync(SELF, next); log('updated the watcher to ' + now.slice(0, 7) + ' – restarting'); process.exit(0);
+            }
+            sha = now; log('new toolkit ' + now.slice(0, 7) + ' – reloading WhatsApp Web'); await open(); openedAt = Date.now();
+          }
+        } catch (e) { log('update check failed:', e.message); }
+      }
     } catch (e) {
       log('check failed:', e.message);
       if (/closed|crash|Target/i.test(e.message)) process.exit(3);
