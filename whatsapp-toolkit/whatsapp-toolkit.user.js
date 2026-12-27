@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 02:40');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
@@ -1513,7 +1513,7 @@
     await sleep(8000);
     for (;;) {
       // auto-lists just switched on: check every chat once, so chats without new messages get sorted too
-      if (hooks.listsOn() && !lsGet('imb-lists-pass', false)) { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', 'true'); }
+      if (hooks.listsOn() && localStorage.getItem('imb-lists-pass') !== '2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', '2'); }
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
       try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
       try { writeSnapshot(); } catch {}
@@ -1681,7 +1681,9 @@
     const NAMES = ['Ready', 'Collection', 'Delivery', 'Shipped'];
     const on = () => lsGetQ('imb-lists-on', false);
     function lsGetQ(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }
-    const applied = () => lsGetQ('imb-listed', {});
+    // which list each chat was put in. v2: forget the record from the early version (its lists were deleted),
+    // so every chat gets sorted into the lists you created – done once, and the reset travels to your other devices
+    const applied = () => { const a = lsGetQ('imb-listed', {}); if (a._v === 2) return a; const f = { _v: 2 }; localStorage.setItem('imb-listed', JSON.stringify(f)); return f; };
     const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
