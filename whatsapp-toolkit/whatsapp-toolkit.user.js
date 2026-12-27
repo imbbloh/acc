@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:20');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
@@ -1265,6 +1265,9 @@
   #${P} .card .q{display:inline-block;min-width:26px;font-weight:700}
   #${P} .card .note{background:#f7f8fa;border-radius:8px;padding:6px 8px;color:#54656f;font-size:12px;margin-bottom:8px;white-space:pre-wrap}
   #${P} .card .acts{display:flex;gap:6px;flex-wrap:wrap}
+  #${P} .sfs{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 8px}
+  #${P} .sf{border:1px solid #d1d7db;background:#fff;border-radius:14px;padding:3px 10px;font:inherit;font-size:12.5px;color:#54656f;cursor:pointer}
+  #${P} .sf.on{border-color:#00a884;color:#00a884;font-weight:600}
   #${P} .card .stl{font-size:12px;color:#667781;margin:2px 0 4px} #${P} .card .stl small{color:#8696a0}
   #${P} .card .sts{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px} #${P} .card .sts .ic{font-size:12px;padding:3px 8px}
   #${P} .card .sts .ic.on{background:#00a884;color:#fff}
@@ -1289,7 +1292,7 @@
   document.head.appendChild(css);
 
   /* ---------- panel ---------- */
-  const st = { adding: null, open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '', who: '' };
+  const st = { sf: '', adding: null, open: false, tab: 'items', q: '', expanded: new Set(), settings: false, progress: '', merge: '', who: '' };
   const payClass = (o) => o.done ? 'p-done' : /full/i.test(o.pay) ? 'p-full' : /deposit/i.test(o.pay) ? 'p-dep' : 'p-unk';
   const payShort = (o) => o.done ? 'Completed' : /full/i.test(o.pay) ? 'Paid' : /deposit/i.test(o.pay) ? 'Deposit' : o.pay ? 'Paid ?' : 'Check';
 
@@ -1373,7 +1376,14 @@
 
     const q = low(st.q), qd = q.replace(/\D/g, '');
     const match = (o) => !q || [o.item, o.buyer, o.phone, o.note].some((x) => low(x).includes(q)) || (qd.length >= 4 && digits(o.phone).includes(qd));
-    const list = (st.tab === 'done' ? all.filter((o) => o.done) : active).filter(match);
+    // status filter (open orders): Ready / Collection / Delivery / Open
+    const stOf = (o) => o.collect ? 'collect' : o.delivery ? 'delivery' : o.ready ? 'ready' : 'open';
+    const sCount = {}; for (const b of byBuyer(active)) { const s = stOf(b); sCount[s] = (sCount[s] || 0) + 1; }
+    if (st.sf && !sCount[st.sf]) st.sf = '';
+    const list = (st.tab === 'done' ? all.filter((o) => o.done) : active.filter((o) => !st.sf || stOf(o) === st.sf)).filter(match);
+    const SLABEL = { open: 'Open', ready: 'Ready', collect: 'Collection', delivery: 'Delivery' };
+    const chips = st.tab === 'done' || st.who || st.adding ? '' : '<div class="sfs">' + ['', 'ready', 'collect', 'delivery', 'open'].filter((x) => !x || sCount[x])
+      .map((x) => '<button class="sf' + (st.sf === x ? ' on' : '') + '" data-sf="' + x + '">' + (x ? SLABEL[x] + ' ' + sCount[x] : 'All') + '</button>').join('') + '</div>';
 
     let body;
     const who = st.who && byBuyer(all.filter((o) => o.key === st.who))[0];
@@ -1412,7 +1422,7 @@
       '<div class="tabs"><button class="tab' + (st.tab === 'items' ? ' on' : '') + '" data-tab="items">By item</button><button class="tab' + (st.tab === 'orders' ? ' on' : '') + '" data-tab="orders">Open orders</button><button class="tab' + (st.tab === 'done' ? ' on' : '') + '" data-tab="done">Completed</button></div>' +
       '<div class="bar"><input placeholder="Search item, buyer or number…" value="' + esc(st.q) + '"></div>' +
       '<div class="stats"><span class="stat"><b>' + buyers + '</b>orders open</span><span class="stat"><b>' + active.reduce((s, o) => s + (+o.qty || 0), 0) + '</b>items</span><span class="stat"><b>' + money(bal) + '</b>balances due</span></div>' +
-      '<div class="bd">' + body + '</div>' +
+      chips + '<div class="bd">' + body + '</div>' +
       '<div class="ft">Click a buyer to open the chat · archive a chat = order completed' + (listAt ? ' · list checked ' + new Date(listAt).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') +
         (lsGet(P + '-scanAt', 0) ? ' · all chats scanned ' + (new Date(lsGet(P + '-scanAt', 0)).toDateString() === new Date().toDateString() ? '' : fmtDate(lsGet(P + '-scanAt', 0)) + ' ') + new Date(lsGet(P + '-scanAt', 0)).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }) : '') + '</div>';
 
@@ -1481,6 +1491,7 @@
       }
       const sb = t.closest('[data-st]');
       if (sb) { const c = pn.querySelector('.card'); if (c) { setStatus(c.dataset.key, sb.dataset.st); render(); toast(sb.dataset.st === 'auto' ? '↺ Back to automatic status' : '✓ Status set to ' + sb.textContent); } return; }
+      const sfb = t.closest('[data-sf]'); if (sfb) { st.sf = sfb.dataset.sf; render(); return; }
       const tab = t.closest('[data-tab]'); if (tab) { st.tab = tab.dataset.tab; st.who = ''; st.adding = null; render(); return; }
       const mg = t.closest('[data-mg]');
       if (mg) { st.merge = mg.dataset.mg || ''; render(); if (st.merge) toast('Now click the item to merge "' + st.merge + '" into'); return; }
