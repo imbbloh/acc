@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 13:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
 
 
@@ -1131,6 +1131,8 @@
     for (const [id, m] of Object.entries(manual())) {
       if (m.del || !(m.items || []).length) continue;
       const k = chatKey(m.chat);
+      // added by hand because the chat couldn't be read – once the real order note with the same items turns up, the note wins
+      const nt = n[k]; if (nt && m.items.some((it) => nt.items.some((x) => canon(x.item) === canon(it.item)))) continue;
       (byChat[k] = byChat[k] || []).push(...m.items.map((it, i) => ({
         date: m.date || m.at, at: m.at, since: m.at, buyer: m.buyer || m.chat, phone: digits(m.chat).length >= 8 ? m.chat : '', chat: m.chat, key: k, mid: id,
         item: canon(it.item), qty: it.qty, bal: i === 0 ? (+m.bal || 0) : null, pay: +m.bal > 0 ? 'Deposit paid' : 'Paid in full',
