@@ -58,7 +58,9 @@
   .card.focus .l1 b{font-size:20px;white-space:normal}
   .card.focus .items{font-size:18px;line-height:1.6;margin-top:10px}
   .card.focus .addr{font-size:16px;margin-top:10px}
-  .tapchat{margin-top:14px;text-align:center;background:var(--g);color:#fff;border-radius:10px;padding:10px;font-weight:600;font-size:15px}
+  .card.focus .meta{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px}
+  .card.focus .meta span{flex:1}
+  .wa{flex:none;background:var(--g);color:#fff;text-decoration:none;border-radius:14px;padding:4px 12px;font-size:13px;font-weight:600}
   .wt{margin:0 14px 6px;font-size:12px;color:var(--mut)} .wt.bad{color:#b45309}
   .qr{background:#fff;border-radius:12px;padding:16px;margin:8px 10px;text-align:center}
   .qr img{width:230px;height:230px;image-rendering:pixelated;background:#fff;padding:8px}
@@ -139,10 +141,10 @@
   const balPill = (o) => o.d ? '' : o.b > 0 ? '<span class="tag t-bal">Bal ' + money(o.b) + '</span>' : '<span class="tag t-paid">Paid</span>';
   // a card: first tap shows only this order (for packing); in that view, tapping it opens the WhatsApp chat
   function card(o, focused) {
-    const href = focused ? waLink(o) : '', tag = href ? 'a' : 'div';
-    return '<' + tag + ' class="card' + (focused ? ' focus' : '') + '" data-k="' + esc(o.k) + '"' + (href ? ' href="' + href + '"' : '') + '><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
-      '<div class="items">' + o.i.map(([n, q]) => '<div>' + (+q || 1) + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta">' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</div>' +
-      (focused ? '<div class="tapchat">' + (href ? '💬 Tap to open the WhatsApp chat' : 'No phone number – open the chat from WhatsApp') + '</div>' : '') + '</' + tag + '>';
+    const href = focused ? waLink(o) : '', tag = 'div';
+    return '<' + tag + ' class="card' + (focused ? ' focus' : '') + '" data-k="' + esc(o.k) + '"><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
+      '<div class="items">' + o.i.map(([n, q]) => '<div>' + (+q || 1) + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta"><span>' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.w ? 'collect ' + o.w : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</span>' +
+      (href ? '<a class="wa" href="' + href + '">WhatsApp</a>' : '') + '</div></' + tag + '>';
   }
   function render(err) {
     if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
