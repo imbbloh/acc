@@ -150,9 +150,10 @@
   }
   function render(err) {
     if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
-    const old = Date.now() - data.at > 3 * 3600e3;
+    const fresh = Math.max(data.at || 0, watcher && watcher.state === 'online' && Date.now() - watcher.at < 15 * 60e3 ? (watcher.scanAt || 0) : 0);
+    const old = Date.now() - fresh > 3 * 3600e3;
     $('#upd').className = 'upd' + (old ? ' old' : '');
-    $('#upd').textContent = 'Updated ' + ago(data.at) + (old ? (watcher ? ' – check the cloud watcher below' : ' – open WhatsApp Web on a laptop to refresh') : '') + (err ? ' · couldn\'t refresh: ' + err : '');
+    $('#upd').textContent = 'Updated ' + ago(fresh) + (old ? (watcher ? ' – check the cloud watcher below' : ' – open WhatsApp Web on a laptop to refresh') : '') + (err ? ' · couldn\'t refresh: ' + err : '');
     // cloud watcher (if you set one up): online, or needs its QR code scanned
     const w = watcher, wEl = $('#wt'), qEl = $('#qr');
     if (!w) { wEl.textContent = ''; qEl.innerHTML = ''; }
@@ -163,7 +164,8 @@
       qEl.innerHTML = '';
       const off = Date.now() - w.at > 15 * 60e3;
       wEl.className = 'wt' + (off || w.syncErr ? ' bad' : '');
-      wEl.textContent = off ? '☁️ Cloud watcher offline since ' + ago(w.at) : w.state === 'online' ? '☁️ Cloud watcher online' + (w.scanAt ? ' · checked chats ' + ago(w.scanAt) : '') + (w.syncErr ? ' · sync problem: ' + w.syncErr : '') : '☁️ Cloud watcher starting…';
+      wEl.textContent = off ? '☁️ Cloud watcher offline since ' + ago(w.at) : w.state === 'online' ? '☁️ Cloud watcher online' + (w.scanProg ? ' · checking chats ' + w.scanProg : w.scanAt ? ' · checked chats ' + ago(w.scanAt) : ' · reading chats…') + (w.watchErr ? ' · problem: ' + w.watchErr : '') + (w.syncErr ? ' · sync problem: ' + w.syncErr : '') : '☁️ Cloud watcher starting…';
+      if (w.watchErr) wEl.className = 'wt bad';
     }
     const all = data.orders, open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
     // status chips (open orders only)

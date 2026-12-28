@@ -100,6 +100,8 @@ async function main() {
     catch (e) { log('toolkit inject failed:', e.message); }
   }
   async function open() { await page.goto(WA_URL, { waitUntil: 'domcontentloaded', timeout: 120e3 }); await inject(); }
+  // the toolkit's own messages go into the server log (sudo journalctl -u imb-watcher)
+  page.on('console', (m) => { const t = m.text(); if (/^\[(wor|imb)/.test(t)) log('page:', t.slice(0, 300)); });
   page.on('crash', () => { log('page crashed – exiting so the service restarts'); process.exit(2); });
   await open();
   let openedAt = Date.now(), lastQr = '', checkedAt = Date.now();
@@ -114,12 +116,12 @@ async function main() {
         const reload = [...document.querySelectorAll('button, [role="button"]')].find((b) => /reload|click to/i.test(b.innerText || b.getAttribute('aria-label') || '') && b.closest('[data-ref], [data-testid*="qr" i]'));
         if (reload) reload.click();                         // QR timed out: ask for a fresh one
         const blocked = /use WhatsApp on your computer|Use here/i.test(document.body.innerText || '') && !ready;
-        return { ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
+        return { ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, scanProg: localStorage.getItem('wor-scanProg') || '', watchErr: localStorage.getItem('imb-watch-err') || '', syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
       });
       linking = !st.ready && st.qr;
       if (st.ready) {
         lastQr = '';
-        await report('online', { scanAt: st.scanAt, syncAt: st.syncAt, syncErr: st.syncErr });
+        await report('online', { scanAt: st.scanAt, scanProg: st.scanProg, watchErr: st.watchErr, syncAt: st.syncAt, syncErr: st.syncErr });
       } else if (st.qr) {
         const el = await page.$('canvas[aria-label*="Scan" i], div[data-ref] canvas, [data-ref] canvas');
         const png = el ? (await el.screenshot({ type: 'png' })).toString('base64') : '';

@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 17:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 19:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -1162,6 +1162,7 @@
       for (const c of entries) {
         if (scanStop) { progress(''); toast('Scan stopped – ' + found + ' order note(s) picked up so far. Run it again from ⚙ any time.'); render(); return; }
         i++; progress('Scanning ' + i + ' / ' + entries.length + '…');
+        try { localStorage.setItem('wor-scanProg', i + '/' + entries.length); } catch {}     // (shown on the orders page while the cloud watcher works)
         if (c.unread) { skipped.push(c.title); continue; }
         if (!(await openChatByTitle(c.title))) continue;
         await sleep(1200);
@@ -1172,7 +1173,7 @@
         sigs[c.k] = c.sig; lsSet(P + '-scanSig', sigs);
         if (lsGet('imb-watcher', false)) { try { await hooks.listNow(); } catch {} }   // cloud watcher: sort this chat into its WhatsApp list now
       }
-      progress(''); lsSet(P + '-scanAt', Date.now());
+      progress(''); lsSet(P + '-scanAt', Date.now()); localStorage.removeItem('wor-scanProg');
       toast('✓ Scanned ' + (entries.length - skipped.length) + (auto ? ' chat(s) with new messages · ' : ' chats · ') + found + ' order note(s) updated' + (skipped.length ? ' · skipped ' + skipped.length + ' unread' : ''));
       render();
     } finally { scanning = false; }
@@ -1600,7 +1601,9 @@
       if (hooks.listsOn() && localStorage.getItem('imb-lists-pass') !== '2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', '2'); }
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
       if (localStorage.getItem('imb-full-pass') !== 'addr4') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr4'); }   // new info to read (delivery addresses): check every chat once
-      try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
+      try { if (!scanning) await scanAll(() => {}, true); localStorage.removeItem('imb-watch-err'); }
+      catch (e) { console.log('[' + P + '] watcher scan', e && e.message); localStorage.setItem('imb-watch-err', String(e && e.message || e).slice(0, 120)); }
+      finally { localStorage.removeItem('wor-scanProg'); }
       // auto-lists: open chats whose WhatsApp list doesn't match their order status yet (e.g. marked Delivery
       // before the watcher was running) – a few per round, never unread ones
       try {
