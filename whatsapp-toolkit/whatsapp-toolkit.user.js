@@ -12,8 +12,8 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-27 14:20');
-  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {} };
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 17:00');
+  const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
   /* ================= SYNC BETWEEN DEVICES =================
@@ -1123,7 +1123,7 @@
     return seen;
   }
 
-  async function openChatByTitle(title, phone) {
+  async function openChatByTitle(title, phone, opt = {}) {
     const pane = document.querySelector('#pane-side');
     const want = chatKey(title || phone);
     if (pane) {
@@ -1131,6 +1131,7 @@
         pane.scrollTop = y; await sleep(200);
         const span = [...pane.querySelectorAll('span[title]')].find((s) => chatKey(s.getAttribute('title')) === want);
         if (span) {
+          if (opt.skipUnread) { const row = span.closest('[role="row"], [role="listitem"]'); if (row && /unread message/i.test(String(row.innerText || '').split('\n').join(' '))) return false; }
           const r = span.getBoundingClientRect();
           for (const ev of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
             const C = ev.startsWith('pointer') ? PointerEvent : MouseEvent;
@@ -1140,6 +1141,7 @@
         }
       }
     }
+    if (opt.quiet) return false;                           // (cloud watcher: never navigate away / show toasts)
     const d = digits(phone || title);
     if (d.length >= 8) { toast('Not in your chat list (archived?) – opening by number…'); location.href = 'https://web.whatsapp.com/send?phone=' + (d.length === 8 ? '65' + d : d); return true; }
     toast('Chat not found in your list', true); return false;
@@ -1599,6 +1601,17 @@
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
       if (localStorage.getItem('imb-full-pass') !== 'addr4') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr4'); }   // new info to read (delivery addresses): check every chat once
       try { if (!scanning) await scanAll(() => {}, true); } catch (e) { console.log('[' + P + '] watcher scan', e && e.message); }
+      // auto-lists: open chats whose WhatsApp list doesn't match their order status yet (e.g. marked Delivery
+      // before the watcher was running) – a few per round, never unread ones
+      try {
+        if (hooks.listsOn()) {
+          for (const pnd of hooks.listPending().slice(0, 6)) {
+            if (scanning) break;
+            if (await openChatByTitle(pnd.chat, pnd.phone, { quiet: true, skipUnread: true })) { await sleep(3000); await hooks.listNow(); await sleep(800); }
+            else hooks.listSkip(pnd.key);
+          }
+        }
+      } catch (e) { console.log('[' + P + '] watcher lists', e && e.message); }
       try { writeSnapshot(); } catch {}
       await sleep(90e3);
     }
@@ -1835,10 +1848,23 @@
     let lastUserInput = 0; const fails = {}, warned = {};
     for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
     setInterval(tick, 5000);
-    return { on, set, NAMES, now: () => tick(true) };
+    // chats whose list doesn't match their status (for the cloud watcher to fix)
+    const skipped = {};
+    function pending() {
+      if (!on()) return [];
+      const a = applied(), seen = new Set(), out = [];
+      for (const o of ORD.allOrders()) {
+        if (seen.has(o.key)) continue; seen.add(o.key);
+        if ((fails[o.key] || 0) >= 2 || Date.now() - (skipped[o.key] || 0) < 30 * 60e3) continue;
+        const want = statusOf(o.key);
+        if (want !== (a[o.key] || '')) out.push({ key: o.key, chat: o.chat || o.phone, phone: o.phone, want });
+      }
+      return out;
+    }
+    return { on, set, NAMES, now: () => tick(true), pending, skip: (k) => { skipped[k] = Date.now(); } };
   })();
 
-  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v); hooks.listNow = () => LIST.now();
+  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v); hooks.listNow = () => LIST.now(); hooks.listPending = () => LIST.pending(); hooks.listSkip = (k) => LIST.skip(k);
   function drawBar(force) {
     const { bar, mini } = ensure();
     const c = findFooterBox();
