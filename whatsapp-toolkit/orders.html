@@ -14,16 +14,28 @@
   :root{--g:#00a884;--ink:#111b21;--mut:#667781;--line:#e9edef;--bg:#f0f2f5}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
-  header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 8px}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 0}
   .top{display:flex;align-items:center;gap:8px}
   h1{font-size:22px;margin:0;flex:1}
   .ic{border:0;background:#fff;border-radius:18px;padding:7px 12px;font:inherit;font-size:14px;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
   .upd{font-size:12px;color:var(--mut);margin:2px 0 8px}
   .upd.old{color:#b45309}
   input.q{width:100%;border:0;border-radius:10px;padding:9px 12px;font:inherit;background:#fff}
-  .tabs{display:flex;gap:6px;margin-top:8px;overflow-x:auto}
-  .tabs button{flex:none;border:0;border-radius:16px;padding:6px 12px;font:inherit;font-size:14px;background:#fff;color:var(--mut)}
-  .tabs button.on{background:#d9fdd3;color:#065f46;font-weight:600}
+  .tabs{display:flex;gap:0;margin:8px -14px 0;padding:0 6px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:1 0 auto;border:0;background:none;padding:10px 3px 9px;font:inherit;font-size:13.5px;letter-spacing:-.2px;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap}
+  .tabs button .n{font-size:11px;font-weight:600;background:#e9edef;color:#54656f;border-radius:9px;padding:1px 5px;margin-left:1px}
+  .tabs button.on{color:var(--ink);font-weight:600;border-bottom-color:var(--g)}
+  .tabs .t-delivery .n{background:#ede9fe;color:#5b21b6} .tabs .t-collect .n{background:#dbeafe;color:#1e40af}
+  .tabs .t-delivery.on{border-bottom-color:#7c3aed} .tabs .t-collect.on{border-bottom-color:#2563eb}
+  .itot{font-size:13px;color:var(--mut);margin:10px 6px 2px}
+  .ig{background:#fff;border-radius:12px;margin:8px 0;overflow:hidden}
+  .ih{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:14px 16px;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
+  .ih .in{flex:1;font-size:16px}
+  .ih .iq{font-size:18px;font-weight:700}
+  .ih .chev{color:var(--mut);font-size:20px;transition:transform .15s}
+  .ig.ex .chev{transform:rotate(90deg)}
+  .ig .box{margin:0;border-radius:0;border-top:1px solid var(--line)}
   .chips{display:flex;gap:6px;margin-top:6px;overflow-x:auto}
   .chips button{flex:none;border:1px solid var(--line);background:transparent;border-radius:14px;padding:3px 10px;font:inherit;font-size:13px;color:var(--mut)}
   .chips button.on{border-color:var(--g);color:var(--g);font-weight:600}
@@ -62,7 +74,7 @@
   .err{color:#b91c1c;font-size:13px;margin-top:8px}
   small.h{color:var(--mut);font-size:13px}
   .card,.ln{cursor:pointer}
-  body.focusing #chips,body.focusing #sum,body.focusing #tabs,body.focusing #q,body.focusing #wt{display:none}
+  body.focusing #tabs,body.focusing #q,body.focusing #wt{display:none}
   .back{border:0;background:#fff;border-radius:18px;padding:8px 14px;font:inherit;font-size:15px;margin:6px 4px 4px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
   .card{padding:16px 18px;font-size:17px}
   .card.focus{border:2px solid var(--g)}
@@ -90,12 +102,8 @@
   <div class="top"><h1>📦 Orders</h1><button class="ic" id="ref" aria-label="Refresh">↻</button><button class="ic" id="menu" aria-label="Settings">⚙</button></div>
   <div class="upd" id="upd"></div>
   <input class="q" id="q" type="search" placeholder="Search buyer, item or number" autocomplete="off">
-  <div class="tabs" id="tabs">
-    <button data-t="open" class="on">Open</button><button data-t="items">By item</button><button data-t="done">Completed</button>
-  </div>
-  <div class="chips" id="chips"></div>
+  <nav class="tabs" id="tabs"></nav>
 </header>
-<div class="sum" id="sum"></div>
 <div class="wt" id="wt"></div>
 <div id="qr"></div>
 <main id="out"></main>
@@ -111,7 +119,7 @@
   const money = (n) => '$' + (Math.round(n * 100) / 100).toString();
   const day = (t) => t ? new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '';
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-  let data = null, st = { t: 'open', s: '', q: '', focus: '' };
+  let data = null, st = { t: 'open', q: '', focus: '', exp: new Set() };
   try { data = JSON.parse(ls.get('ord-cache') || 'null'); } catch {}
 
   async function gh(path, token) {
@@ -149,7 +157,7 @@
   function setup(msg) {
     $('#out').innerHTML = '<div class="setup"><b>Connect to your toolkit</b><p><small class="h">Paste the same GitHub token you use for the toolkit\'s sync (gist permission only). It stays on this phone.</small></p>' +
       '<input id="tok" type="password" placeholder="ghp_…" autocomplete="off"><button class="go" id="save">Show my orders</button>' + (msg ? '<div class="err">' + esc(msg) + '</div>' : '') + '</div>';
-    $('#sum').innerHTML = ''; $('#upd').textContent = '';
+    $('#upd').textContent = '';
     $('#save').onclick = () => { const v = $('#tok').value.trim(); if (!v) return; ls.set('ord-token', v); ls.del('ord-gist'); load(); };
   }
   const waLink = (o) => { let d = String(o.p || o.c || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (d.length === 8) d = '65' + d; return 'https://wa.me/' + d; };
@@ -168,10 +176,11 @@
     return '<div class="wb"><div class="wbh">Waybill · tap to copy</div>' + rows.map(([l, v]) =>
       '<button class="cp" data-copy="' + esc(v) + '"><span class="cl">' + l + '</span><span class="cv">' + esc(v) + '</span></button>').join('') + '</div>';
   }
+  const mergeItems = (list) => { const m = new Map(); for (const [n, q] of list) m.set(n, (m.get(n) || 0) + (+q || 1)); return [...m.entries()]; };
   function card(o, focused) {
     const href = waLink(o), tag = 'div';     // every card has the WhatsApp button; tapping the card only isolates it
     return '<' + tag + ' class="card' + (focused ? ' focus' : '') + '" data-k="' + esc(o.k) + '"><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
-      '<div class="items">' + o.i.map(([n, q]) => '<div>' + (+q || 1) + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.w && !o.d ? '<div class="when">🗓 ' + esc(o.w) + '</div>' : '') + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta"><span>' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</span>' +
+      '<div class="items">' + mergeItems(o.i).map(([n, q]) => '<div>' + q + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.w && !o.d ? '<div class="when">🗓 ' + esc(o.w) + '</div>' : '') + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta"><span>' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</span>' +
       (href ? '<a class="wa" href="' + href + '">WhatsApp</a>' : '') + '</div>' + (focused ? waybill(o) : '') + '</' + tag + '>';
   }
   function render(err) {
@@ -179,7 +188,8 @@
     const fresh = Math.max(data.at || 0, watcher && watcher.state === 'online' && Date.now() - watcher.at < 15 * 60e3 ? (watcher.scanAt || 0) : 0);
     const old = Date.now() - fresh > 3 * 3600e3;
     $('#upd').className = 'upd' + (old ? ' old' : '');
-    $('#upd').textContent = 'Updated ' + ago(fresh) + (old ? (watcher ? ' – check the cloud watcher below' : ' – open WhatsApp Web on a laptop to refresh') : '') + (err ? ' · couldn\'t refresh: ' + err : '');
+    const wOk = watcher && watcher.state === 'online' && Date.now() - watcher.at < 15 * 60e3 && !watcher.watchErr && !watcher.syncErr;
+    $('#upd').textContent = 'Updated ' + ago(fresh) + (wOk ? ' · ☁️ ' + (watcher.scanProg ? 'checking ' + watcher.scanProg : 'live') : '') + (old ? (watcher ? ' – see below' : ' – open WhatsApp Web on a laptop') : '') + (err ? ' · couldn\'t refresh' : '');
     // cloud watcher (if you set one up): online, or needs its QR code scanned
     const w = watcher, wEl = $('#wt'), qEl = $('#qr');
     if (!w) { wEl.textContent = ''; qEl.innerHTML = ''; }
@@ -190,15 +200,17 @@
       qEl.innerHTML = '';
       const off = Date.now() - w.at > 15 * 60e3;
       wEl.className = 'wt' + (off || w.syncErr ? ' bad' : '');
+      if (!off && w.state === 'online' && !w.watchErr && !w.syncErr) { wEl.textContent = ''; }   // all fine: just the ☁️ in the status line
+      else
       wEl.textContent = off ? '☁️ Cloud watcher offline since ' + ago(w.at) : w.state === 'online' ? '☁️ Cloud watcher online' + (w.scanProg ? ' · checking chats ' + w.scanProg : w.scanAt ? ' · checked chats ' + ago(w.scanAt) : ' · reading chats…') + (w.watchErr ? ' · problem: ' + w.watchErr : '') + (w.syncErr ? ' · sync problem: ' + w.syncErr : '') : '☁️ Cloud watcher starting…';
       if (w.watchErr) wEl.className = 'wt bad';
     }
     const all = data.orders, open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
-    // status chips (open orders only)
-    const counts = {}; for (const o of open) counts[o.s] = (counts[o.s] || 0) + 1;
-    $('#chips').innerHTML = st.t === 'done' ? '' : ['', 'open', 'ready', 'collect', 'delivery'].filter((s) => !s || counts[s]).map((s) => '<button data-s="' + s + '" class="' + (s ? 'c-' + s + ' ' : '') + (st.s === s ? 'on' : '') + '">' + (s ? LABEL[s] + ' ' + counts[s] : 'All ' + open.length) + '</button>').join('');
-    const bal = open.reduce((a, o) => a + (+o.b || 0), 0), items = open.reduce((a, o) => a + o.i.reduce((x, i) => x + (+i[1] || 0), 0), 0);
-    $('#sum').innerHTML = '<span><b>' + open.length + '</b> open</span><span><b>' + items + '</b> items</span><span><b>' + money(bal) + '</b> due</span>';
+    // tabs: All orders · By item · Delivery · Collection (only when there are any) · Completed
+    const nDl = open.filter((o) => o.s === 'delivery').length, nCo = open.filter((o) => o.s === 'collect').length;
+    if (st.t === 'collect' && !nCo) st.t = 'open';
+    const tabs = [['open', 'All orders', ''], ['items', 'By item', ''], ['delivery', 'Delivery', nDl], nCo ? ['collect', 'Collection', nCo] : null, ['done', 'Completed', '']].filter(Boolean);
+    $('#tabs').innerHTML = tabs.map(([k, l, n]) => '<button data-t="' + k + '" class="t-' + k + (st.t === k ? ' on' : '') + '">' + l + (n !== '' ? ' <span class="n">' + n + '</span>' : '') + '</button>').join('');
     let html = '';
     const f = st.focus && all.find((o) => o.k === st.focus);
     if (st.focus && !f) st.focus = '';
@@ -207,20 +219,29 @@
       $('#out').innerHTML = '<button class="back" data-back="1">← All orders</button>' + card(f, true);
       return;
     }
-    if (st.t === 'open') {
-      const list = open.filter((o) => (!st.s || o.s === st.s) && matches(o)).sort((a, b) => (a.t || 0) - (b.t || 0));
+    if (st.t === 'open' || st.t === 'delivery' || st.t === 'collect') {
+      const list = open.filter((o) => (st.t === 'open' || o.s === st.t) && matches(o)).sort((a, b) => (a.t || 0) - (b.t || 0));
       html = list.map((o) => card(o)).join('');
     } else if (st.t === 'done') {
       html = done.filter(matches).sort((a, b) => b.d - a.d).map((o) => card(o)).join('');
       if (html) html = '<small class="h" style="display:block;margin:4px 4px 0">Last 14 days</small>' + html;
     } else {
+      // By item: one row per item with its total – tap to see who it's for (same buyer counted once)
       const by = new Map();
-      for (const o of open) { if (st.s && o.s !== st.s) continue; for (const [n, q] of o.i) { if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue; if (!by.has(n)) by.set(n, []); by.get(n).push([o, q]); } }
-      html = [...by.entries()].sort((a, b) => b[1].reduce((x, y) => x + y[1], 0) - a[1].reduce((x, y) => x + y[1], 0)).map(([n, rows]) =>
-        '<div class="grp"><span>' + esc(n) + '</span><span>' + rows.reduce((x, y) => x + (+y[1] || 0), 0) + '</span></div><div class="box">' +
-        rows.map(([o, q]) => { const t = 'div'; return '<' + t + ' class="ln" data-k="' + esc(o.k) + '"><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</' + t + '>'; }).join('') + '</div>').join('');
+      for (const o of open) for (const [n, q] of o.i) {
+        if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue;
+        if (!by.has(n)) by.set(n, new Map());
+        const m = by.get(n), cur = m.get(o.k); m.set(o.k, [o, (cur ? cur[1] : 0) + (+q || 1)]);
+      }
+      const groups = [...by.entries()].map(([n, m]) => [n, [...m.values()], [...m.values()].reduce((x, y) => x + y[1], 0)]).sort((a, b) => b[2] - a[2]);
+      const total = groups.reduce((x, g) => x + g[2], 0);
+      html = (groups.length ? '<div class="itot">' + groups.length + ' items · ' + total + ' pcs to pack</div>' : '') + groups.map(([n, rows, sum]) => {
+        const ex = st.exp.has(n) || !!st.q;
+        return '<div class="ig' + (ex ? ' ex' : '') + '"><button class="ih" data-ex="' + esc(n) + '"><span class="in">' + esc(n) + '</span><span class="iq">' + sum + '</span><span class="chev">›</span></button>' +
+          (ex ? '<div class="box">' + rows.map(([o, q]) => '<div class="ln" data-k="' + esc(o.k) + '"><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</div>').join('') + '</div>' : '') + '</div>';
+      }).join('');
     }
-    $('#out').innerHTML = html || '<div class="empty">' + (st.q || st.s ? 'Nothing matches.' : st.t === 'done' ? 'No completed orders in the last 14 days.' : 'No open orders 🎉') + '</div>';
+    $('#out').innerHTML = html || '<div class="empty">' + (st.q ? 'Nothing matches.' : st.t === 'done' ? 'No completed orders in the last 14 days.' : st.t === 'delivery' ? 'No orders waiting for delivery.' : 'No open orders 🎉') + '</div>';
   }
   // tap an order → only that order; "← All orders" (or swiping back) → the list again
   function fallbackCopy(v) { const t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, v.length); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok; }
@@ -235,13 +256,14 @@
       return;
     }
     if (e.target.closest('[data-back]')) { history.state && history.state.focus ? history.back() : unfocus(); return; }
+    const exb = e.target.closest('[data-ex]');
+    if (exb) { const n = exb.dataset.ex; st.exp.has(n) ? st.exp.delete(n) : st.exp.add(n); render(); return; }
     const c = e.target.closest('[data-k]');
     if (e.target.closest('.wa') || !c || c.classList.contains('focus')) return;   // the WhatsApp button opens the chat; a tap elsewhere isolates the order           // the focused card is a link to the chat
     st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
   };
   window.addEventListener('popstate', unfocus);
-  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.t = b.dataset.t; for (const x of $('#tabs').children) x.classList.toggle('on', x === b); render(); };
-  $('#chips').onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; st.focus = ''; st.s = b.dataset.s; render(); };
+  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.t = b.dataset.t; render(); window.scrollTo(0, 0); };
   $('#q').oninput = (e) => { st.focus = ''; st.q = e.target.value.trim().toLowerCase(); render(); };
   $('#ref').onclick = () => load();
   $('#menu').onclick = () => { data = null; setup(); };
