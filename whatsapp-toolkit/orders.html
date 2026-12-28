@@ -27,6 +27,14 @@
   .chips{display:flex;gap:6px;margin-top:6px;overflow-x:auto}
   .chips button{flex:none;border:1px solid var(--line);background:transparent;border-radius:14px;padding:3px 10px;font:inherit;font-size:13px;color:var(--mut)}
   .chips button.on{border-color:var(--g);color:var(--g);font-weight:600}
+  /* status chips in the same colours as the status pills */
+  .chips .c-open{color:#54656f;background:#f0f2f5;border-color:#e2e5e8}
+  .chips .c-ready,.chips .c-collect{color:#1e40af;background:#dbeafe;border-color:#dbeafe}
+  .chips .c-delivery{color:#5b21b6;background:#ede9fe;border-color:#ede9fe}
+  .chips .c-open.on{border-color:#54656f;color:#3b4a54}
+  .chips .c-ready.on,.chips .c-collect.on{border-color:#1e40af;color:#1e40af}
+  .chips .c-delivery.on{border-color:#5b21b6;color:#5b21b6}
+  .chips button.on{border-width:2px}
   .sum{display:flex;gap:8px;margin:10px 14px 4px;font-size:13px;color:var(--mut)}
   .sum b{color:var(--ink);font-size:15px}
   main{padding:4px 10px 30px}
@@ -171,7 +179,7 @@
     const all = data.orders, open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
     // status chips (open orders only)
     const counts = {}; for (const o of open) counts[o.s] = (counts[o.s] || 0) + 1;
-    $('#chips').innerHTML = st.t === 'done' ? '' : ['', 'open', 'ready', 'collect', 'delivery'].filter((s) => !s || counts[s]).map((s) => '<button data-s="' + s + '" class="' + (st.s === s ? 'on' : '') + '">' + (s ? LABEL[s] + ' ' + counts[s] : 'All ' + open.length) + '</button>').join('');
+    $('#chips').innerHTML = st.t === 'done' ? '' : ['', 'open', 'ready', 'collect', 'delivery'].filter((s) => !s || counts[s]).map((s) => '<button data-s="' + s + '" class="' + (s ? 'c-' + s + ' ' : '') + (st.s === s ? 'on' : '') + '">' + (s ? LABEL[s] + ' ' + counts[s] : 'All ' + open.length) + '</button>').join('');
     const bal = open.reduce((a, o) => a + (+o.b || 0), 0), items = open.reduce((a, o) => a + o.i.reduce((x, i) => x + (+i[1] || 0), 0), 0);
     $('#sum').innerHTML = '<span><b>' + open.length + '</b> open</span><span><b>' + items + '</b> items</span><span><b>' + money(bal) + '</b> due</span>';
     let html = '';
