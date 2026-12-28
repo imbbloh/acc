@@ -119,7 +119,7 @@
   const money = (n) => '$' + (Math.round(n * 100) / 100).toString();
   const day = (t) => t ? new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '';
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-  let data = null, st = { t: 'open', q: '', focus: '', exp: new Set() };
+  let data = null, st = { t: 'open', auto: true, q: '', focus: '', exp: new Set() };
   try { data = JSON.parse(ls.get('ord-cache') || 'null'); } catch {}
 
   async function gh(path, token) {
@@ -208,6 +208,8 @@
     const all = data.orders, open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
     // tabs: All orders · By item · Delivery · Collection (only when there are any) · Completed
     const nDl = open.filter((o) => o.s === 'delivery').length, nCo = open.filter((o) => o.s === 'collect').length;
+    // opening view: Delivery if any, else Collection if any, else All orders (until you pick a tab yourself)
+    if (st.auto) st.t = nDl ? 'delivery' : nCo ? 'collect' : 'open';
     if (st.t === 'collect' && !nCo) st.t = 'open';
     const tabs = [['open', 'All orders', ''], ['items', 'By item', ''], ['delivery', 'Delivery', nDl], nCo ? ['collect', 'Collection', nCo] : null, ['done', 'Completed', '']].filter(Boolean);
     $('#tabs').innerHTML = tabs.map(([k, l, n]) => '<button data-t="' + k + '" class="t-' + k + (st.t === k ? ' on' : '') + '">' + l + (n !== '' ? ' <span class="n">' + n + '</span>' : '') + '</button>').join('');
@@ -263,7 +265,7 @@
     st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
   };
   window.addEventListener('popstate', unfocus);
-  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.t = b.dataset.t; render(); window.scrollTo(0, 0); };
+  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.auto = false; st.t = b.dataset.t; render(); window.scrollTo(0, 0); };
   $('#q').oninput = (e) => { st.focus = ''; st.q = e.target.value.trim().toLowerCase(); render(); };
   $('#ref').onclick = () => load();
   $('#menu').onclick = () => { data = null; setup(); };
