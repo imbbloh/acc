@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 21:30');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 23:55');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -795,9 +795,19 @@
       .map((m) => [low(m[0]).trim(), m.slice(1).join('=').trim()]);
     const exact = lines.find(([k, v]) => k === ln) || lines.find(([k, v]) => low(v) === ln); if (exact) return exact[1];
     for (const [k, v] of lines)
-      if (new RegExp('(^|[^a-z0-9])' + reEsc(k) + '([^a-z0-9]|$)').test(ln) && (ln.startsWith(k) || k.length >= ln.length * 0.4)) return v;
+      if (new RegExp('(^|[^a-z0-9])' + reEsc(k) + '([^a-z0-9]|$)').test(ln) && (ln.startsWith(k) || k.length >= ln.length * 0.4)) return v + variantOf(n, k, v);
     return n;
   };
+  // a variant of a product is its own item: "Exceed Trinity (G3 Colour)" ≠ "Exceed Trinity" – anything in brackets,
+  // or colour/version words left over after the product's own words
+  const VARIANT = /\b(?:g\d+|colou?rs?|clear|ver(?:sion)?\.?|limited|special|edition|metallic|chrome|gold|silver|pearl|titanium|matte|glossy|glow|black|white|red|blue|pink|green|purple|yellow|ka|evolution|mk\s?\w+|ii|iii|iv|v\d)\b/i;
+  function variantOf(raw, key, sum) {
+    const br = (raw.match(/[(\[]([^)\]]+)[)\]]/) || [])[1];
+    const own = new Set((key + ' ' + low(sum)).split(/[^a-z0-9]+/).filter(Boolean));
+    const rest = raw.replace(/[(\[][^)\]]*[)\]]/g, ' ').split(/\s+/).filter((w) => w && !own.has(low(w).replace(/[^a-z0-9]/g, ''))).join(' ').trim();
+    const q = br ? br.trim() : VARIANT.test(rest) ? rest : '';
+    return q && !low(sum).includes(low(q)) ? ' (' + q.replace(/\b\w/g, (c) => c.toUpperCase()) + ')' : '';
+  }
   const PHONE = /(?:\+?65[\s-]?)?\b([689]\d{3})[\s-]?(\d{4})\b/;
   const BAL = /\bbal\b\.?\s*:?\s*(.*)$/i;
   // Your note, e.g.  "Porygon x2 / Alex / 81234567 / Bal $25+$30"  or  "Fatcat / Sam Tan / 8123 4567 / Bal $20"
