@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 19:10');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 21:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -1126,9 +1126,11 @@
   async function openChatByTitle(title, phone, opt = {}) {
     const pane = document.querySelector('#pane-side');
     const want = chatKey(title || phone);
-    if (pane) {
+    // slow machines (the cloud watcher) need longer for the list to draw while scrolling, and a second look
+    const slow = lsGet('imb-watcher', false), wait = slow ? 700 : 200;
+    if (pane) for (let pass = 0; pass < (slow ? 2 : 1); pass++) {
       for (let y = 0; y <= pane.scrollHeight; y += 400) {
-        pane.scrollTop = y; await sleep(200);
+        pane.scrollTop = y; await sleep(wait);
         const span = [...pane.querySelectorAll('span[title]')].find((s) => chatKey(s.getAttribute('title')) === want);
         if (span) {
           if (opt.skipUnread) { const row = span.closest('[role="row"], [role="listitem"]'); if (row && /unread message/i.test(String(row.innerText || '').split('\n').join(' '))) return false; }
@@ -1164,7 +1166,7 @@
         i++; progress('Scanning ' + i + ' / ' + entries.length + '…');
         try { localStorage.setItem('wor-scanProg', i + '/' + entries.length); } catch {}     // (shown on the orders page while the cloud watcher works)
         if (c.unread) { skipped.push(c.title); continue; }
-        if (!(await openChatByTitle(c.title))) continue;
+        if (!(await openChatByTitle(c.title, '', { quiet: true }))) continue;   // not found: skip (never reload WhatsApp mid-scan)
         await sleep(1200);
         const main = document.querySelector('#main');
         const sc = main && [...main.querySelectorAll('div')].filter((d) => /(auto|scroll)/.test(getComputedStyle(d).overflowY) && d.scrollHeight > d.clientHeight + 20).sort((a, b) => b.clientHeight - a.clientHeight)[0];
