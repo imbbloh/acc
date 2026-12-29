@@ -21,15 +21,17 @@ const LOW_MEM = process.env.LOW_MEM === '1' || os.totalmem() < 2.5 * 1024 ** 3;
 const LEAN = ['--renderer-process-limit=1', '--disable-features=site-per-process,Translate,MediaRouter,OptimizationHints', '--disable-site-isolation-trials', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--js-flags=--max-old-space-size=640'];
 const RELOAD_EVERY = 6 * 3600e3;          // fresh page every 6 hours
 const UPDATE_EVERY = +process.env.UPDATE_EVERY || 10 * 60e3;           // look for a newer toolkit / watcher on GitHub every 10 minutes
+const STUCK = +process.env.STUCK || 25 * 60e3;
 const REPO = process.env.REPO || 'imbbloh/acc';
 const SELF = fileURLToPath(import.meta.url);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 if (!TOKEN) { console.error('GH_TOKEN is missing – put it in /etc/imb-watcher.env'); process.exit(1); }
 
+const LIMIT = () => AbortSignal.timeout(30e3);     // a request that hangs must never block the watcher
 async function gh(method, path, body) {
   const r = await fetch(API + path, {
-    method, body: body ? JSON.stringify(body) : undefined,
+    signal: LIMIT(), method, body: body ? JSON.stringify(body) : undefined,
     headers: { Authorization: 'token ' + TOKEN, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'imb-watcher' },
   });
   if (!r.ok) throw new Error('GitHub ' + r.status + (r.status === 401 ? ' (token wrong or expired)' : ''));
@@ -37,7 +39,7 @@ async function gh(method, path, body) {
 }
 // newest commit on GitHub, so updates are fetched by commit (no stale caches)
 async function latestSha() {
-  const r = await fetch(API + '/repos/' + REPO + '/commits/main', { headers: { Authorization: 'token ' + TOKEN, Accept: 'application/vnd.github.sha', 'User-Agent': 'imb-watcher' } });
+  const r = await fetch(API + '/repos/' + REPO + '/commits/main', { signal: LIMIT(), headers: { Authorization: 'token ' + TOKEN, Accept: 'application/vnd.github.sha', 'User-Agent': 'imb-watcher' } });
   if (!r.ok) throw new Error('GitHub ' + r.status);
   return (await r.text()).trim();
 }
@@ -69,7 +71,7 @@ async function report(state, extra = {}) {
 // so the watcher can be checked from anywhere with just its link.
 const HDESC = 'imbbloh watcher health (no buyer data)', HFILE = 'watcher-health.txt', STARTED = Date.now();
 const REASONS = ['no chat menu', '"Add to list" not in the menu', 'list window did not open', 'list not in the window', 'the tick did not register', 'list window did not close',
-  'a WhatsApp pop-up is in the way', 'text in the message box', 'chat did not open in time', 'unread messages, or chat not found'];
+  'a WhatsApp pop-up is in the way', 'text in the message box', 'chat did not open in time', 'unread messages, or chat not found', 'chat has unread messages', 'chat not in the chat list'];
 const safeReason = (r) => (REASONS.includes(r) ? r : 'other reason');
 const safeErr = (e) => (!e ? 'none' : (String(e).match(/^GitHub answered \d{3}|^GitHub \d{3}|^No connection to GitHub|^GitHub timed out|^Sync data is too large/) || ['other error'])[0]);
 const when = (t) => (t ? new Date(t).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' (' + Math.round((Date.now() - t) / 60e3) + ' min before this report)' : 'never');
@@ -88,6 +90,7 @@ async function health(state, st = {}, sha = '') {
     'Free memory: ' + Math.round(os.freemem() / 1048576) + ' of ' + Math.round(os.totalmem() / 1048576) + ' MB', '',
     'Last full chat check: ' + when(n(st.scanAt)),
     'Checking now: ' + (/^\d+\/\d+$/.test(st.scanProg || '') ? st.scanProg : 'no'),
+    'Doing now: ' + (['checking chats', 'adding chats to lists', 'waiting for the next round'].includes(l.step) ? l.step : 'starting'),
     'Last sync: ' + when(n(st.syncAt)),
     'Chat check error: ' + safeErr(st.watchErr), 'Sync error: ' + safeErr(st.syncErr), '',
     'Auto-lists: ' + (l.on ? 'on' : 'off'),
@@ -114,7 +117,7 @@ const listStats = () => {
   const os = (snap.orders || []).filter((o) => L[o.s]), have = {}, want = {}, fails = [];
   for (const o of os) { const w = L[o.s]; want[w] = (want[w] || 0) + 1; if ((rec[o.k] || {}).l === w) have[w] = (have[w] || 0) + 1; else { const f = fail[o.k]; fails.push(f && f.want === w ? { want: w, why: f.why, at: f.at } : { want: w }); } }
   const all = Object.values(rec).filter((r) => r && r.l && r.at > 1), last = (b) => Math.max(0, ...all.filter((r) => r.by === b).map((r) => r.at));
-  return { on: J('imb-lists-on') === true, have, want, missing: fails.length, fails, lastW: last('watcher'), lastD: last('device'), w24: all.filter((r) => r.by === 'watcher' && r.at > Date.now() - 864e5).length };
+  return { step: localStorage.getItem('imb-watch-step') || '', on: J('imb-lists-on') === true, have, want, missing: fails.length, fails, lastW: last('watcher'), lastD: last('device'), w24: all.filter((r) => r.by === 'watcher' && r.at > Date.now() - 864e5).length };
 };
 
 async function main() {
@@ -129,7 +132,7 @@ async function main() {
   // the toolkit's sync talks to GitHub through this (like the Tampermonkey loader does on the laptops)
   await ctx.exposeFunction('__imbHttp', async (o) => {
     if (!/^https:\/\/api\.github\.com\/gists/.test(o.url)) return { status: 403, text: '' };
-    const r = await fetch(o.url.replace('https://api.github.com', API), { method: o.method, headers: o.headers, body: o.data });
+    const r = await fetch(o.url.replace('https://api.github.com', API), { method: o.method, headers: o.headers, body: o.data, signal: LIMIT() });
     return { status: r.status, text: await r.text() };
   });
   await ctx.addInitScript(({ token, host }) => {
@@ -143,16 +146,26 @@ async function main() {
   }, { token: TOKEN, host: new URL(WA_URL).host });
 
   const page = ctx.pages()[0] || (await ctx.newPage());
-  let code = '', sha = '';
+  let code = '', sha = '', startedAt = Date.now(), revived = 0;
   try { sha = await latestSha(); } catch (e) { log('could not check GitHub:', e.message); }
   async function inject() {
     const url = sha ? rawAt(sha, 'whatsapp-toolkit.user.js') : SCRIPT_URL + '?t=' + Date.now();
-    try { const r = await fetch(url); if (r.ok) code = await r.text(); } catch (e) { log('could not fetch toolkit:', e.message); }
+    for (let t = 0; t < 3; t++) {
+      try { const r = await fetch(url, { signal: LIMIT() }); if (r.ok) { code = await r.text(); break; } log('toolkit download: GitHub answered ' + r.status); } catch (e) { log('could not fetch toolkit:', e.message); }
+      await sleep(5000);
+    }
     if (!code) return;
-    try { await page.waitForSelector('body', { timeout: 60e3 }); await page.addScriptTag({ content: code }); log('toolkit started'); }
-    catch (e) { log('toolkit inject failed:', e.message); }
+    try {
+      await page.waitForSelector('body', { state: 'attached', timeout: 240e3 });
+      await page.evaluate((src) => { if (window.__imbToolkit) return; window.__imbToolkit = true; const e = document.createElement('script'); e.textContent = src; document.head.appendChild(e); }, code);
+      startedAt = Date.now(); log('toolkit started');
+    } catch (e) { log('toolkit inject failed (will try again):', String(e.message).split('\n')[0]); }
   }
-  async function open() { await page.goto(WA_URL, { waitUntil: 'domcontentloaded', timeout: 120e3 }); await inject(); }
+  async function open() {
+    // a small server can need several minutes to load WhatsApp Web: a slow load must not stop the toolkit from being started
+    try { await page.goto(WA_URL, { waitUntil: 'commit', timeout: +process.env.GOTO_LIMIT || 300e3 }); } catch (e) { log('slow page load, carrying on:', String(e.message).split('\n')[0]); }
+    await inject();
+  }
   // the toolkit's own messages go into the server log (sudo journalctl -u imb-watcher)
   page.on('console', (m) => { const t = m.text(); if (/^\[(wor|imb)/.test(t)) log('page:', t.slice(0, 300)); });
   page.on('crash', () => { log('page crashed – exiting so the service restarts'); process.exit(2); });
@@ -169,11 +182,21 @@ async function main() {
         const reload = [...document.querySelectorAll('button, [role="button"]')].find((b) => /reload|click to/i.test(b.innerText || b.getAttribute('aria-label') || '') && b.closest('[data-ref], [data-testid*="qr" i]'));
         if (reload) reload.click();                         // QR timed out: ask for a fresh one
         const blocked = /use WhatsApp on your computer|Use here/i.test(document.body.innerText || '') && !ready;
-        return { ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, scanProg: localStorage.getItem('wor-scanProg') || '', watchErr: localStorage.getItem('imb-watch-err') || '', syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
+        if (!ready) localStorage.removeItem('imb-watch-step');
+        return { alive: !!window.__imbToolkit, ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, scanProg: localStorage.getItem('wor-scanProg') || '', watchErr: localStorage.getItem('imb-watch-err') || '', syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
       });
       linking = !st.ready && st.qr;
       if (!st.ready) await health(st.qr ? 'needs linking (QR code to scan)' : st.blocked ? 'WhatsApp is open elsewhere' : 'starting', st, sha);
+      // Is the toolkit really working? WhatsApp Web sometimes reloads itself, which removes the toolkit, and the chat checks can
+      // get stuck. Put it back; if chats still aren't checked after 25 minutes, reload the page, then restart the program.
       if (st.ready) {
+        if (!st.alive) { log('the toolkit is gone from the page – starting it again'); await inject(); continue; }
+        const quiet = Date.now() - Math.max(startedAt, st.scanAt);
+        if (quiet > STUCK && !st.scanProg || quiet > 3 * STUCK) {
+          if (revived++) { log('chat checks still stuck – restarting'); process.exit(4); }
+          log('no chat check for ' + Math.round(quiet / 60e3) + ' min – reloading WhatsApp Web'); await open(); openedAt = Date.now(); continue;
+        }
+        if (st.scanAt > startedAt) revived = 0;
         lastQr = '';
         try { st.lists = await page.evaluate(listStats); } catch {}
         await health('online', st, sha);
@@ -193,12 +216,16 @@ async function main() {
         try {
           const now = await latestSha();
           if (now && now !== sha) {
-            const r = await fetch(rawAt(now, 'watcher/watcher.mjs'));
+            const r = await fetch(rawAt(now, 'watcher/watcher.mjs'), { signal: LIMIT() });
             const next = r.ok ? await r.text() : '';
             if (next && next !== readFileSync(SELF, 'utf8')) {
               writeFileSync(SELF, next); log('updated the watcher to ' + now.slice(0, 7) + ' – restarting'); process.exit(0);
             }
-            sha = now; log('new toolkit ' + now.slice(0, 7) + ' – reloading WhatsApp Web'); await open(); openedAt = Date.now();
+            // reload WhatsApp Web only if the toolkit itself changed (not for changes to the orders page)
+            const tk = await fetch(rawAt(now, 'whatsapp-toolkit.user.js'), { signal: LIMIT() });
+            if (!tk.ok) throw new Error('GitHub ' + tk.status);
+            const same = (await tk.text()) === code; sha = now;
+            if (!same) { log('new toolkit ' + now.slice(0, 7) + ' – reloading WhatsApp Web'); await open(); openedAt = Date.now(); }
           }
         } catch (e) { log('update check failed:', e.message); }
       }

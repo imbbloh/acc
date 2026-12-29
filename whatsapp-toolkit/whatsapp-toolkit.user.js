@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 22:45');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 22:50');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -1619,6 +1619,8 @@
       if (hooks.listsOn() && localStorage.getItem('imb-lists-pass') !== '2') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-lists-pass', '2'); }
       if (!hooks.listsOn()) localStorage.removeItem('imb-lists-pass');
       if (localStorage.getItem('imb-full-pass') !== 'addr4') { localStorage.removeItem(P + '-scanSig'); localStorage.setItem('imb-full-pass', 'addr4'); }   // new info to read (delivery addresses): check every chat once
+      const step = (x) => { try { localStorage.setItem('imb-watch-step', x); } catch {} };
+      step('checking chats');
       try { if (!scanning) await scanAll(() => {}, true); localStorage.removeItem('imb-watch-err'); }
       catch (e) { console.log('[' + P + '] watcher scan', e && e.message); localStorage.setItem('imb-watch-err', String(e && e.message || e).slice(0, 120)); }
       finally { localStorage.removeItem('wor-scanProg'); }
@@ -1626,6 +1628,7 @@
       // before the watcher was running) – a few per round, never unread ones
       try {
         if (hooks.listsOn()) {
+          step('adding chats to lists');
           for (const pnd of hooks.listPending().slice(0, 6)) {
             if (scanning) break;
             if (await openChatByTitle(pnd.chat, pnd.phone, { quiet: true, skipUnread: true })) {
@@ -1638,7 +1641,7 @@
         }
       } catch (e) { console.log('[' + P + '] watcher lists', e && e.message); }
       try { writeSnapshot(); } catch {}
-      await sleep(90e3);
+      step('waiting for the next round'); await sleep(90e3);
     }
   })();
   (async () => {
@@ -1684,7 +1687,7 @@
     } catch (e) { console.log('[' + P + '] snapshot', e); }
   }
   setTimeout(writeSnapshot, 15000); setInterval(writeSnapshot, 10e3);   // cheap; only saved (and synced) when something changed
-  return { isScanning: () => scanning, allOrders, toggle, render, chatKey, openChatTitle, money, isOpen: () => st.open, isExcluded: (t) => !!excluded()[chatKey(t)], setExcluded: (t, on) => { setExcluded(chatKey(t), t, on); render(); } };
+  return { listRow: (k) => (lastList ? lastList[k] || null : undefined), isScanning: () => scanning, allOrders, toggle, render, chatKey, openChatTitle, money, isOpen: () => st.open, isExcluded: (t) => !!excluded()[chatKey(t)], setExcluded: (t, on) => { setExcluded(chatKey(t), t, on); render(); } };
   })();
 
   /* ================= THE BAR (one slim toolbar above the message box) ================= */
@@ -1821,6 +1824,7 @@
     const by = () => (WATCHER() ? 'watcher' : 'device');
     // why a chat isn't in its list yet (shown on the orders page → ⚙)
     const failLog = (key, want, reason) => { const f = lsGetQ('imb-listfail', {}); f[key] = { at: Date.now(), want, why: reason, by: by() }; localStorage.setItem('imb-listfail', JSON.stringify(f)); };
+    const failOnce = (key, want, reason) => { const f = lsGetQ('imb-listfail', {})[key]; if (!f || f.want !== want || f.why !== reason) failLog(key, want, reason); };
     // the cloud server is slow: its menus and windows get 5x longer to appear
     async function until(fn, ms = 3000) { if (WATCHER()) ms *= 5; const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
     const dialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => vis(d) && /Choose list/.test(d.innerText || ''));
@@ -1905,10 +1909,14 @@
       for (const o of ORD.allOrders()) {
         if (seen.has(o.key)) continue; seen.add(o.key);
         if (waiting(o.key) || Date.now() - (skipped[o.key] || 0) < 10 * 60e3) continue;
-        const want = statusOf(o.key);
-        if (want !== (a[o.key] || '')) out.push({ key: o.key, chat: o.chat || o.phone, phone: o.phone, want });
+        const want = statusOf(o.key); if (want === (a[o.key] || '')) continue;
+        // Use the chat list that was just read instead of searching for each chat: archived (completed) chats aren't in it, and
+        // looking for them kept the slow server busy while new ones waited. Unread chats wait until you've read them.
+        const row = ORD.listRow(o.key), open = ['Ready', 'Collection', 'Delivery'].includes(want);
+        if (row === null || (row && row.unread)) { if (open) failOnce(o.key, want, row ? 'chat has unread messages' : 'chat not in the chat list'); continue; }
+        out.push({ key: o.key, chat: (row && row.title) || o.chat || o.phone, phone: o.phone, want, open, at: o.at || 0 });
       }
-      return out;
+      return out.sort((x, y) => (y.open - x.open) || (y.at - x.at));      // open orders first, newest first
     }
     return { on, set, NAMES, now: () => tick(true), pending, skip: (k, want, reason) => { skipped[k] = Date.now(); if (reason) failLog(k, want, reason); } };
   })();
