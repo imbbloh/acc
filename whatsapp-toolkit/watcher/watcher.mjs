@@ -129,8 +129,17 @@ async function main() {
     viewport: LOW_MEM ? { width: 1100, height: 800 } : { width: 1280, height: 900 }, locale: 'en-SG', timezoneId: 'Asia/Singapore',
     executablePath: CHROME,
     bypassCSP: true,                     // WhatsApp's page rules would otherwise block the toolkit from loading
+    handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false,      // we close it ourselves, see quit()
     args: ['--no-first-run', '--disable-dev-shm-usage', '--disable-gpu', ...(LOW_MEM ? LEAN : [])],
   });
+  // Always close the browser properly before stopping: killing it mid-write can lose WhatsApp's saved login (= scan the QR code again)
+  let quitting = false;
+  async function quit(codeNo) {
+    if (quitting) return new Promise(() => {}); quitting = true;
+    try { await Promise.race([(async () => { try { await page.goto('about:blank', { timeout: 15e3 }); } catch {} await sleep(2000); await ctx.close(); })(), sleep(60e3)]); } catch {}
+    process.exit(codeNo);
+  }
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => quit(0));
   // the toolkit's sync talks to GitHub through this (like the Tampermonkey loader does on the laptops)
   await ctx.exposeFunction('__imbHttp', async (o) => {
     if (!/^https:\/\/api\.github\.com\/gists/.test(o.url)) return { status: 403, text: '' };
@@ -174,7 +183,7 @@ async function main() {
   await open();
   let openedAt = Date.now(), lastQr = '', checkedAt = Date.now();
 
-  let linking = false;
+  let linking = false, wasReady = false;
   for (;;) {
     await sleep(linking ? 2500 : 10e3);      // while a QR code is showing, send each new one quickly (WhatsApp changes it every ~20 s)
     try {
@@ -191,11 +200,13 @@ async function main() {
       if (!st.ready) await health(st.qr ? 'needs linking (QR code to scan)' : st.blocked ? 'WhatsApp is open elsewhere' : 'starting', st, sha);
       // Is the toolkit really working? WhatsApp Web sometimes reloads itself, which removes the toolkit, and the chat checks can
       // get stuck. Put it back; if chats still aren't checked after 25 minutes, reload the page, then restart the program.
+      if (st.ready && !wasReady) startedAt = Date.now();        // just linked or loaded: the clock for "stuck" starts now
+      wasReady = st.ready;
       if (st.ready) {
         if (!st.alive) { log('the toolkit is gone from the page – starting it again'); await inject(); continue; }
         const quiet = Date.now() - Math.max(startedAt, st.scanAt);
         if (quiet > STUCK && !st.scanProg || quiet > 3 * STUCK) {
-          if (revived++) { log('chat checks still stuck – restarting'); process.exit(4); }
+          if (revived++) { log('chat checks still stuck – restarting'); await quit(4); }
           log('no chat check for ' + Math.round(quiet / 60e3) + ' min – reloading WhatsApp Web'); await open(); openedAt = Date.now(); continue;
         }
         if (st.scanAt > startedAt) revived = 0;
@@ -218,10 +229,11 @@ async function main() {
         try {
           const now = await latestSha();
           if (now && now !== sha) {
+            if (st.ready && Date.now() - startedAt < 20 * 60e3) throw new Error('waiting: WhatsApp has only just loaded');   // never restart during the first sync
             const r = await fetch(rawAt(now, 'watcher/watcher.mjs'), { signal: LIMIT() });
             const next = r.ok ? await r.text() : '';
             if (next && next !== readFileSync(SELF, 'utf8')) {
-              writeFileSync(SELF, next); log('updated the watcher to ' + now.slice(0, 7) + ' – restarting'); process.exit(0);
+              writeFileSync(SELF, next); log('updated the watcher to ' + now.slice(0, 7) + ' – restarting'); await quit(0);
             }
             // reload WhatsApp Web only if the toolkit itself changed (not for changes to the orders page)
             const tk = await fetch(rawAt(now, 'whatsapp-toolkit.user.js'), { signal: LIMIT() });
