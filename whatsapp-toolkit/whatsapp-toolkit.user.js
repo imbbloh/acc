@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 22:50');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 23:20');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -1167,16 +1167,32 @@
 
   // ⚙ → Scan all chats: opens each read chat, scrolls back a little, picks up order notes (unread chats are skipped so they stay unread)
   let scanning = false, scanStop = false;
+  // Right after WhatsApp opens, the rows' texts are still filling in (much slower on the cloud server). Comparing them too early makes
+  // every chat look changed and re-reads them all, so the watcher waits until two looks in a row (nearly) agree.
+  let settled = false;
+  async function settledList() {
+    let a = await readChatList();
+    if (settled || !lsGet('imb-watcher', false)) return a;
+    for (let t = 0; t < 8; t++) {
+      await sleep(15e3);
+      const b = await readChatList(); if (!b) continue;
+      const diff = a ? Object.keys(b).filter((k) => !a[k] || a[k].sig !== b[k].sig).length : 99; a = b;
+      console.log('[' + P + '] chat list settling: ' + diff + ' of ' + Object.keys(b).length + ' rows changed');
+      if (diff <= 2) break;
+    }
+    settled = true; return a;
+  }
   async function scanAll(progress, auto) {
     if (scanning) return; scanning = true; scanStop = false;
     try {
-      const list = await readChatList();
+      const list = await settledList();
       if (!list) { toast('Chat list not loaded yet – try again', true); return; }
       // automatic scans open only chats whose last message changed since they were last scanned (the ⚙ button scans them all)
       const sigs = lsGet(P + '-scanSig', {});
       const entries = Object.entries(list).filter(([k, c]) => !auto || c.unread || sigs[k] !== c.sig).map(([k, c]) => ({ ...c, k })), skipped = [];
       if (auto && !entries.length) { progress(''); lsSet(P + '-scanAt', Date.now()); toast('✓ No new messages since the last scan'); return; }
       let i = 0, found = 0;
+      if (lsGet('imb-watcher', false)) console.log('[' + P + '] chats to check: ' + entries.length + ' of ' + Object.keys(list).length + ' (' + entries.filter((c) => c.unread).length + ' unread, skipped)');
       for (const c of entries) {
         if (scanStop) { progress(''); toast('Scan stopped – ' + found + ' order note(s) picked up so far. Run it again from ⚙ any time.'); render(); return; }
         i++; progress('Scanning ' + i + ' / ' + entries.length + '…');
@@ -1850,8 +1866,8 @@
     async function apply(want) {
       const menuBtn = document.querySelector('#main header [aria-label="Menu"]'); if (!menuBtn) { why = 'no chat menu'; return false; }
       press(menuBtn);
-      const add = await until(() => [...document.querySelectorAll('[role="menu"] li, [role="menu"] [role="menuitem"], [role="menu"] button, [role="application"] li')].find((e) => vis(e) && /^Add to list$/i.test((e.innerText || '').trim())), 1500);
-      if (!add) { why = '"Add to list" not in the menu'; document.body.click(); return false; }
+      const add = await until(() => [...document.querySelectorAll('[role="menu"] li, [role="menu"] [role="menuitem"], [role="menu"] button, [role="application"] li')].find((e) => vis(e) && /^(Add to|Edit|Change|Manage|Update) (a )?lists?$/i.test((e.innerText || '').trim())), 1500);
+      if (!add) { why = '"Add to list" not in the menu'; console.log('[imbbloh lists] menu shows: ' + ([...document.querySelectorAll('[role="menu"] li, [role="menuitem"], [role="application"] li')].filter(vis).map((e) => (e.innerText || '').trim().split('\n')[0]).filter(Boolean).slice(0, 20).join(' | ') || 'nothing')); document.body.click(); return false; }
       press(add);
       let d = await until(() => dialog() || [...document.querySelectorAll('[role="dialog"]')].find((x) => vis(x) && /Labels are now Lists/i.test(x.innerText || '')), 3000);
       if (d && /Labels are now Lists/i.test(d.innerText)) { const c = [...d.querySelectorAll('button')].find((b) => /Continue/i.test(b.innerText)); if (c) press(c); d = await until(dialog, 3000); }
