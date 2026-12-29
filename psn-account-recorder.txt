@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.18.0
+// @version      2.18.1
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -355,24 +355,35 @@
   // On the sign-in-method page, expands "Sign In with Password" so the password
   // field renders (autofillPassword then fills it), and once it's filled, clicks
   // "Create an Account".
-  let createReadyAt = 0, createDone = false;
+  let createReadyAt = 0, createDone = false, expandAt = 0;
+  // The accordion header may be a real button or a plain styled element, so
+  // fall back to the innermost visible element with exactly this text (a click
+  // on it bubbles up to whatever holds the handler).
+  function findPasswordToggle() {
+    const re = /^\s*sign in with password\s*$/i;
+    return findClickable(re) ||
+      [...document.querySelectorAll('summary,h1,h2,h3,h4,div,span,p,label')].filter(e => _vis(e) && re.test(_txt(e))).pop() || null;
+  }
   function autoCreateAccount() {
-    const createBtn = findClickable(/^\s*create an account\s*$/i);
-    const onFinalPage = !!(findClickable(/sign in with passkey/i) || findClickable(/sign in with password/i) || passwordInputEl());
-    if (!createBtn || !onFinalPage) { createReadyAt = 0; return; }
     if (createDone) return;
     const pwEl = passwordInputEl();
-    if (!pwEl) {   // password section still collapsed -> expand it
-      const toggle = findClickable(/sign in with password/i);
-      if (toggle) (toggle.closest('button, [role="button"], a, div') || toggle).click();
+    if (!pwEl) {
+      // Collapsed: neither the password field NOR the Create button exists yet,
+      // so expand first. Wait 2.5s between clicks so we never toggle it shut.
       createReadyAt = 0;
-      return;      // autofillPassword fills on the next tick
+      const toggle = findPasswordToggle();
+      if (!toggle || Date.now() - expandAt < 2500) return;
+      expandAt = Date.now();
+      toggle.click();
+      dbg('expanded Sign In with Password');
+      return;      // autofillPassword fills on a later tick
     }
-    if (!(pwEl.value || '').trim()) { createReadyAt = 0; return; }   // wait for the password
+    const createBtn = findClickable(/^\s*create an account\s*$/i);
+    if (!createBtn || createBtn.disabled || !findPasswordToggle() || !(pwEl.value || '').trim()) { createReadyAt = 0; return; }
     if (!createReadyAt) { createReadyAt = Date.now(); return; }      // settle timer
     if (Date.now() - createReadyAt < 1200) return;
     createDone = true;
-    (createBtn.closest('a, button, [role="button"]') || createBtn).click();
+    createBtn.click();
     dbg('auto-clicked Create an Account');
   }
 
