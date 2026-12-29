@@ -222,7 +222,7 @@
       return;
     }
     if (st.t === 'open' || st.t === 'delivery' || st.t === 'collect') {
-      const list = open.filter((o) => (st.t === 'open' || o.s === st.t) && matches(o)).sort((a, b) => (a.t || 0) - (b.t || 0));
+      const list = open.filter((o) => (st.t === 'open' || o.s === st.t) && matches(o)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));   // order date, earliest first
       html = list.map((o) => card(o)).join('');
     } else if (st.t === 'done') {
       html = done.filter(matches).sort((a, b) => b.d - a.d).map((o) => card(o)).join('');
@@ -235,7 +235,10 @@
         if (!by.has(n)) by.set(n, new Map());
         const m = by.get(n), cur = m.get(o.k); m.set(o.k, [o, (cur ? cur[1] : 0) + (+q || 1)]);
       }
-      const groups = [...by.entries()].map(([n, m]) => [n, [...m.values()], [...m.values()].reduce((x, y) => x + y[1], 0)]).sort((a, b) => b[2] - a[2]);
+      // by order date, earliest first: buyers within an item, and items by their earliest order
+      const odate = (o) => o.t || Infinity;
+      const groups = [...by.entries()].map(([n, m]) => { const rows = [...m.values()].sort((a, b) => odate(a[0]) - odate(b[0])); return [n, rows, rows.reduce((x, y) => x + y[1], 0), odate(rows[0][0])]; })
+        .sort((a, b) => a[3] - b[3] || b[2] - a[2]);
       const total = groups.reduce((x, g) => x + g[2], 0);
       html = (groups.length ? '<div class="itot">' + groups.length + ' items · ' + total + ' pcs to pack</div>' : '') + groups.map(([n, rows, sum]) => {
         const ex = st.exp.has(n) || !!st.q;
