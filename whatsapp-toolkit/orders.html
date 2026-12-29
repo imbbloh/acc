@@ -6,114 +6,86 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Orders">
-<meta name="theme-color" content="#f0f2f5">
+<meta name="theme-color" content="#f2f2f7">
 <meta name="robots" content="noindex">
 <title>Orders</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
 <style>
-  :root{--g:#00a884;--ink:#111b21;--mut:#667781;--line:#e9edef;--bg:#f0f2f5}
+  :root{--tint:#008069;--ink:#000;--mut:#6c6c70;--faint:#aeaeb2;--sep:rgba(60,60,67,.18);--bg:#f2f2f7;--cell:#fff;--fill:rgba(118,118,128,.12);--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom)}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
-  header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 0}
-  .top{display:flex;align-items:center;gap:8px}
-  h1{font-size:22px;margin:0;flex:1}
-  .ic{border:0;background:#fff;border-radius:18px;padding:7px 12px;font:inherit;font-size:14px;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
-  .upd{font-size:12px;color:var(--mut);margin:2px 0 8px}
-  .upd.old{color:#b45309}
-  input.q{width:100%;border:0;border-radius:10px;padding:9px 12px;font:inherit;background:#fff}
-  .tabs{display:flex;gap:0;margin:8px -14px 0;padding:0 6px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none}
-  .tabs::-webkit-scrollbar{display:none}
-  .tabs button{flex:1 0 auto;border:0;background:none;padding:10px 3px 9px;font:inherit;font-size:13.5px;letter-spacing:-.2px;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap}
-  .tabs button .n{font-size:11px;font-weight:600;background:#e9edef;color:#54656f;border-radius:9px;padding:1px 5px;margin-left:1px}
-  .tabs button.on{color:var(--ink);font-weight:600;border-bottom-color:var(--g)}
-  .tabs .t-delivery .n{background:#ede9fe;color:#5b21b6} .tabs .t-collect .n{background:#dbeafe;color:#1e40af}
-  .tabs .t-delivery.on{border-bottom-color:#7c3aed} .tabs .t-collect.on{border-bottom-color:#2563eb}
-  .itot{font-size:13px;color:var(--mut);margin:10px 6px 2px}
-  /* By item: one grouped list (iOS style) – item rows white, buyers on a soft grey inset */
-  .igs{background:#fff;border-radius:14px;overflow:hidden;margin:8px 0}
-  .ig+.ig{border-top:1px solid var(--line)}
-  .ih{display:flex;align-items:center;gap:12px;width:100%;border:0;background:#fff;padding:12px 14px 12px 16px;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
-  .ih:active{background:#f5f6f7}
-  .ih .in{flex:1;min-width:0;font-size:16px;font-weight:600;line-height:1.3}
-  .ih .in small{display:block;font-size:13px;font-weight:400;color:var(--mut);margin-top:1px}
-  .ih .iq{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
-  .ih .chev{flex:none;width:8px;height:8px;border-right:2px solid #b6bec3;border-bottom:2px solid #b6bec3;transform:rotate(-45deg);transition:transform .2s;margin:0 3px 0 0}
-  .ig.ex .chev{transform:rotate(45deg) translate(-2px,-2px)}
-  .ig .box{margin:0;border-radius:0;background:#f7f8fa;border-top:1px solid var(--line)}
-  .ig .box .ln{background:none;border:0;padding:0 14px 0 0;margin-left:28px;min-height:44px;font-size:15px}
-  .ig .box .ln+.ln{border-top:1px solid #e6e9ec}
-  .chips{display:flex;gap:6px;margin-top:6px;overflow-x:auto}
-  .chips button{flex:none;border:1px solid var(--line);background:transparent;border-radius:14px;padding:3px 10px;font:inherit;font-size:13px;color:var(--mut)}
-  .chips button.on{border-color:var(--g);color:var(--g);font-weight:600}
-  /* status chips in the same colours as the status pills */
-  .chips .c-open{color:#54656f;background:#f0f2f5;border-color:#e2e5e8}
-  .chips .c-ready,.chips .c-collect{color:#1e40af;background:#dbeafe;border-color:#dbeafe}
-  .chips .c-delivery{color:#5b21b6;background:#ede9fe;border-color:#ede9fe}
-  .chips .c-open.on{border-color:#54656f;color:#3b4a54}
-  .chips .c-ready.on,.chips .c-collect.on{border-color:#1e40af;color:#1e40af}
-  .chips .c-delivery.on{border-color:#5b21b6;color:#5b21b6}
-  .chips button.on{border-width:2px}
-  .sum{display:flex;gap:8px;margin:10px 14px 4px;font-size:13px;color:var(--mut)}
-  .sum b{color:var(--ink);font-size:15px}
-  main{padding:4px 10px 30px}
-  .card{background:#fff;border-radius:12px;padding:11px 13px;margin:8px 0;display:block;color:inherit;text-decoration:none}
-  .l1{display:flex;align-items:center;gap:6px}
-  .l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tag{font-size:12px;font-weight:600;border-radius:10px;padding:1px 8px;white-space:nowrap}
-  .t-open{background:#f0f2f5;color:#54656f}.t-ready,.t-collect{background:#dbeafe;color:#1e40af}.t-delivery{background:#ede9fe;color:#5b21b6}
-  .t-shipped,.t-done{background:#e5e7eb;color:#4b5563}.t-bal{background:#fef3c7;color:#92400e}.t-paid{background:#dcfce7;color:#166534}
-  .items{margin-top:4px;font-size:14px;line-height:1.45}
-  .meta{margin-top:3px;font-size:12px;color:var(--mut)}
-  .when{margin-top:4px;font-size:13px;color:#1e40af;font-weight:600}
-  .card .when{font-size:16px;margin-top:10px}
-  .addr{margin-top:4px;font-size:13px;color:#5b21b6;user-select:text;-webkit-user-select:text}
-  .grp{margin:14px 4px 2px;font-size:13px;font-weight:600;color:var(--mut);display:flex;justify-content:space-between}
-  .ln{display:flex;align-items:center;gap:8px;padding:8px 13px;background:#fff;border-top:1px solid var(--line);color:inherit;text-decoration:none}
-  .ln:first-of-type{border-top:0}
-  .box{background:#fff;border-radius:12px;overflow:hidden;margin:6px 0}
-  .ln span.n{flex:1}
-  .x{color:var(--mut);font-size:13px}
-  .empty{text-align:center;color:var(--mut);padding:40px 10px}
-  .setup{background:#fff;border-radius:12px;padding:16px;margin:12px 4px}
-  .setup input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;margin:8px 0}
-  .setup .go{width:100%;background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px;font:inherit;font-weight:600}
-  .err{color:#b91c1c;font-size:13px;margin-top:8px}
-  small.h{color:var(--mut);font-size:13px}
-  .card,.ln{cursor:pointer}
-  body.focusing #tabs,body.focusing #q,body.focusing #wt{display:none}
-  .back{border:0;background:#fff;border-radius:18px;padding:8px 14px;font:inherit;font-size:15px;margin:6px 4px 4px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-  .card{padding:16px 18px;font-size:17px}
-  .card.focus{border:2px solid var(--g)}
-  .wb{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
-  .wbh{font-size:12px;color:var(--mut);margin-bottom:6px}
-  .cp{display:flex;width:100%;align-items:baseline;gap:10px;text-align:left;border:1px solid var(--line);background:#f8f9fa;border-radius:10px;padding:9px 12px;margin:6px 0;font:inherit;color:var(--ink);cursor:pointer}
-  .cp .cl{flex:none;width:92px;font-size:13px;color:var(--mut)}
-  .cp .cv{flex:1;font-size:16px;font-weight:600;word-break:break-word}
-  .cp.ok{border-color:var(--g);background:#d9fdd3}
-  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111b21;color:#fff;padding:9px 14px;border-radius:18px;font-size:14px;z-index:20;max-width:90%;text-align:center}
-  .card .l1 b{font-size:20px;white-space:normal}
-  .card .items{font-size:18px;line-height:1.6;margin-top:10px}
-  .card .addr{font-size:16px;margin-top:10px}
-  .card .meta{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px}
-  .card .meta span{flex:1}
-  .wa{flex:none;background:var(--g);color:#fff;text-decoration:none;border-radius:14px;padding:4px 12px;font-size:13px;font-weight:600}
-  .wt{margin:0 14px 6px;font-size:12px;color:var(--mut)} .wt.bad{color:#b45309}
-  .qr{background:#fff;border-radius:12px;padding:16px;margin:8px 10px;text-align:center}
-  .qr img{width:230px;height:230px;image-rendering:pixelated;background:#fff;padding:8px}
-  .qr ol{text-align:left;font-size:14px;margin:10px auto 0;max-width:320px;padding-left:20px}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;padding:calc(44px + var(--top)) 0 calc(72px + var(--bot))}
+  button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+  svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  /* navigation bar */
+  .nav{position:fixed;inset:0 0 auto;z-index:10;height:calc(44px + var(--top));padding:var(--top) 8px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:.5px solid transparent}
+  .nav.solid{background:rgba(249,249,251,.86);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-color:var(--sep)}
+  .nav .mid{font-weight:600;opacity:0;transition:opacity .15s;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+  .nav.solid .mid{opacity:1}
+  .nav .r{display:flex;justify-content:flex-end}
+  .nb{height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--tint)}
+  .nb svg{width:23px;height:23px}
+  .nb.back{justify-content:flex-start;gap:3px;padding-right:10px} .nb.back svg{stroke-width:2.4}
+  .spin svg{animation:sp .8s linear infinite} @keyframes sp{to{transform:rotate(360deg)}}
+  .big{padding:2px 20px 0}
+  .big h1{font-size:34px;line-height:1.2;letter-spacing:.2px;margin:0;font-weight:700}
+  .upd{font-size:13px;color:var(--mut);margin-top:2px;display:flex;align-items:center;gap:6px}
+  .upd i{width:7px;height:7px;border-radius:50%;background:#34c759} .upd.old i{background:#ff9500} .upd.old{color:#9a5b00}
+  .search{margin:10px 16px 4px;display:flex;align-items:center;gap:6px;background:var(--fill);border-radius:10px;padding:0 9px;color:var(--mut)}
+  .search svg{width:17px;height:17px;flex:none;stroke-width:2.2}
+  .search input{flex:1;min-width:0;border:0;background:none;outline:0;font:inherit;height:36px;padding:0;color:var(--ink);-webkit-appearance:none;appearance:none} .search input::placeholder{color:var(--mut)}
+  /* grouped lists */
+  main{padding:0 16px}
+  .sec{font-size:13px;color:var(--mut);margin:18px 16px 7px;display:flex;justify-content:space-between}
+  .grp{background:var(--cell);border-radius:12px;overflow:hidden}
+  .pill{flex:none;font-size:12px;font-weight:600;line-height:20px;border-radius:6px;padding:0 7px;white-space:nowrap}
+  .s-open{background:#e9e9ee;color:#55555a}.s-ready,.s-collect{background:#dceaff;color:#0a4fb0}.s-delivery{background:#ece4ff;color:#5b21b6}.s-shipped,.s-done{background:#e9e9ee;color:#55555a}
+  .s-bal{background:#fff0d1;color:#8a4b00}.s-paid{background:#dcf6e3;color:#14692f}
+  /* order cell */
+  .ord{background:var(--cell);border-radius:12px;margin-bottom:12px;cursor:pointer;transition:background .1s} .ord:active{background:#e5e5ea}
+  .ord .hd{display:flex;align-items:center;gap:6px;padding:13px 16px 0} .ord .hd b{flex:1;min-width:0;font-weight:600;font-size:18px}
+  .its{padding:6px 16px 0} .it{display:flex;gap:10px;padding:2px 0} .it .q{flex:none;min-width:24px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .inf{display:flex;gap:8px;padding:7px 16px 0;font-size:15px;color:#3c3c43} .inf svg{width:18px;height:18px;flex:none;margin-top:1px}
+  .inf.a svg{color:#7c3aed}.inf.w{font-weight:600;color:#0a4fb0}
+  .ft{display:flex;align-items:center;gap:10px;margin:11px 0 0 16px;padding:8px 12px 8px 0;border-top:.5px solid var(--sep);font-size:13px;color:var(--mut)} .ft span{flex:1}
+  .wa{flex:none;display:inline-flex;align-items:center;min-height:32px;background:#00a884;color:#fff;font-weight:600;font-size:14px;text-decoration:none;border-radius:16px;padding:0 13px} .wa:active{opacity:.5}
+  /* item cells */
+  .row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:9px 14px 9px 0;margin-left:16px;width:calc(100% - 16px)}
+  .cell+.cell>.row,.sub+.sub .row{border-top:.5px solid var(--sep)}
+  .cell>.row{min-height:58px} .cell .nm{flex:1;min-width:0;font-weight:500} .cell .nm small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+  .cell .ct{color:var(--mut);font-variant-numeric:tabular-nums} .chev{flex:none;color:var(--faint);width:14px;height:14px;stroke-width:2.6;transition:transform .2s} .ex .chev{transform:rotate(90deg)}
+  .subs{background:#f7f7fa;border-top:.5px solid var(--sep);padding-left:16px} .sub{cursor:pointer} .sub:active{background:#e5e5ea} .sub .nm{flex:1;font-size:16px;font-weight:400} .sub .nm em{font-style:normal;color:var(--mut)}
+  /* one order */
+  .one .tags{display:flex;gap:6px;margin:6px 20px 0}
+  .cp .lb{flex:none;width:96px;color:var(--mut);font-size:15px} .cp .vl{flex:1;min-width:0;overflow-wrap:anywhere}
+  .cp svg{width:18px;height:18px;color:var(--tint);flex:none} .cp:active,.cp.ok{background:#e9f5f1} .cp{display:block;width:100%} .cp+.cp .row{border-top:.5px solid var(--sep)}
+  .big1{font-size:19px;font-weight:500}
+  .push{animation:pu .28s cubic-bezier(.2,.8,.2,1)} @keyframes pu{from{transform:translateX(60px);opacity:0}}
+  /* tab bar */
+  .tab{position:fixed;inset:auto 0 0;z-index:10;display:flex;padding:0 2px var(--bot);background:rgba(249,249,251,.88);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep)}
+  .tab button{flex:1;height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:500;color:#77777c;position:relative} .tab button svg{width:25px;height:25px;stroke-width:1.7}
+  .tab .on{color:var(--tint)} .tab .bd{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;padding:0 4px;color:#fff;font-size:11px;font-weight:600;line-height:17px;text-align:center;background:#6d28d9} .tab .b-collect{background:#0a62d6}
+  .note{background:#fff4dc;color:#7a4300;border-radius:12px;margin:10px 16px 0;padding:11px 14px;font-size:14px}
+  .qr{background:var(--cell);border-radius:12px;margin:12px 16px 0;padding:16px;text-align:center} .qr img{width:230px;height:230px;image-rendering:pixelated} .qr ol{text-align:left;font-size:15px;padding-left:22px} .qr small{color:var(--mut)}
+  .empty{text-align:center;color:var(--mut);padding:70px 24px} .empty svg{width:46px;height:46px;margin:0 auto 10px;color:var(--faint);stroke-width:1.3}
+  /* settings sheet */
+  .dim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.32);display:flex;align-items:flex-end}
+  .sheet{width:100%;background:var(--bg);border-radius:14px 14px 0 0;padding:0 0 calc(24px + var(--bot));animation:up .28s cubic-bezier(.2,.8,.2,1)} @keyframes up{from{transform:translateY(100%)}}
+  .sheet .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:54px;padding:0 8px} .sheet .bar b{font-weight:600} .sheet .bar .nb:last-child{justify-self:end;font-weight:600;padding:0 8px} .sheet .bar .nb:first-child{justify-self:start;padding:0 8px}
+  .sheet .grp{margin:6px 16px} .sheet input{width:100%;border:0;outline:0;background:none;font:inherit;height:46px;padding:0 16px} .sheet p{font-size:13px;color:var(--mut);margin:7px 32px 0} .sheet .err{color:#c4261d}
+  .toast{position:fixed;left:50%;bottom:calc(66px + var(--bot));transform:translateX(-50%);background:rgba(40,40,42,.94);color:#fff;font-size:14px;padding:9px 16px;border-radius:20px;z-index:30;max-width:88%;text-align:center}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+  @media (min-width:700px){.big,main,.search,.note,.qr{max-width:640px;margin-left:auto;margin-right:auto}}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <div class="top"><h1>📦 Orders</h1><button class="ic" id="ref" aria-label="Refresh">↻</button><button class="ic" id="menu" aria-label="Settings">⚙</button></div>
-  <div class="upd" id="upd"></div>
-  <input class="q" id="q" type="search" placeholder="Search buyer, item or number" autocomplete="off">
-  <nav class="tabs" id="tabs"></nav>
-</header>
-<div class="wt" id="wt"></div>
-<div id="qr"></div>
+<div class="nav" id="nav"></div>
+<div class="big" id="big"><h1 id="ttl"></h1><div class="upd" id="upd"></div></div>
+<label class="search" id="sb"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5"/></svg><input id="q" type="search" placeholder="Buyer, item or number" autocomplete="off" aria-label="Search orders"></label>
+<div id="wt"></div><div id="qr"></div>
 <main id="out"></main>
-
+<nav class="tab" id="tabs"></nav>
 <script>
 (() => {
   const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json', WFILE = 'watcher-status.json';
@@ -135,8 +107,8 @@
     return r.json();
   }
   async function load() {
-    const token = ls.get('ord-token'); if (!token) return setup();
-    $('#ref').textContent = '…';
+    const token = ls.get('ord-token'); if (!token) return render();
+    $('#ref').classList.add('spin');
     try {
       let id = ls.get('ord-gist');
       if (!id) {
@@ -158,129 +130,110 @@
     } catch (e) {
       if (/No toolkit sync|token is wrong/.test(e.message)) ls.del('ord-gist');
       render(e.message);
-    } finally { $('#ref').textContent = '↻'; }
-  }
-  function setup(msg) {
-    $('#out').innerHTML = '<div class="setup"><b>Connect to your toolkit</b><p><small class="h">Paste the same GitHub token you use for the toolkit\'s sync (gist permission only). It stays on this phone.</small></p>' +
-      '<input id="tok" type="password" placeholder="ghp_…" autocomplete="off"><button class="go" id="save">Show my orders</button>' + (msg ? '<div class="err">' + esc(msg) + '</div>' : '') + '</div>';
-    $('#upd').textContent = '';
-    $('#save').onclick = () => { const v = $('#tok').value.trim(); if (!v) return; ls.set('ord-token', v); ls.del('ord-gist'); load(); };
+    } finally { $('#ref').classList.remove('spin'); }
   }
   const waLink = (o) => { let d = String(o.p || o.c || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (d.length === 8) d = '65' + d; return 'https://wa.me/' + d; };
-  const itemsText = (o) => o.i.map(([n, q]) => (q > 1 ? q + '× ' : '') + n).join(', ');
   const matches = (o) => !st.q || (o.n + ' ' + o.c + ' ' + o.p + ' ' + (o.a || '') + ' ' + o.i.map((x) => x[0]).join(' ')).toLowerCase().includes(st.q);
-  const pill = (o) => '<span class="tag t-' + o.s + '">' + LABEL[o.s] + (o.s === 'shipped' && o.v ? ' · ' + esc(o.v) : '') + '</span>';
-  const balPill = (o) => o.d ? '' : o.b > 0 ? '<span class="tag t-bal">Bal ' + money(o.b) + '</span>' : '<span class="tag t-paid">Paid</span>';
-  // a card: first tap shows only this order (for packing); in that view, tapping it opens the WhatsApp chat
-  // isolated view: the fields of a courier waybill, each tap-to-copy (name · postal code · unit · phone · full address)
-  function waybill(o) {
-    const a = o.a || '', pc = (a.match(/(?<![\d-])(\d{6})(?![\d-])/) || [])[1] || '';
-    const unit = ((a.match(/#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i) || [])[0] || '').replace(/\s+/g, '');
-    const ph = String(o.p || o.c || '').replace(/\D/g, '').replace(/^65(?=\d{8}$)/, '');
-    const rows = [['Name', o.n], ['Postal code', pc], ['Unit', unit], ['Phone', ph.length === 8 ? ph : ''], ['Address', a]].filter((r) => r[1]);
-    if (rows.length < 2) return '';
-    return '<div class="wb"><div class="wbh">Waybill · tap to copy</div>' + rows.map(([l, v]) =>
-      '<button class="cp" data-copy="' + esc(v) + '"><span class="cl">' + l + '</span><span class="cv">' + esc(v) + '</span></button>').join('') + '</div>';
-  }
   const mergeItems = (list) => { const m = new Map(); for (const [n, q] of list) m.set(n, (m.get(n) || 0) + (+q || 1)); return [...m.entries()]; };
-  function card(o, focused) {
-    const href = waLink(o), tag = 'div';     // every card has the WhatsApp button; tapping the card only isolates it
-    return '<' + tag + ' class="card' + (focused ? ' focus' : '') + '" data-k="' + esc(o.k) + '"><div class="l1"><b>' + esc(o.n) + '</b>' + (o.s !== 'open' || o.d ? pill(o) : '') + balPill(o) + '</div>' +
-      '<div class="items">' + mergeItems(o.i).map(([n, q]) => '<div>' + q + '× ' + esc(n) + '</div>').join('') + '</div>' + (o.w && !o.d ? '<div class="when">🗓 ' + esc(o.w) + '</div>' : '') + (o.a ? '<div class="addr">📍 ' + esc(o.a) + '</div>' : '') + '<div class="meta"><span>' + esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'shipped ' : 'completed ') + day(o.d) : ''].filter(Boolean).join(' · ')) + '</span>' +
-      (href ? '<a class="wa" href="' + href + '">WhatsApp</a>' : '') + '</div>' + (focused ? waybill(o) : '') + '</' + tag + '>';
+  function fallbackCopy(v) { const t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, v.length); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok; }
+  function toast(m) { let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } t.textContent = m; clearTimeout(t._h); t._h = setTimeout(() => t.remove(), 1600); }
+  const svg = (p, c) => '<svg viewBox="0 0 24 24" aria-hidden="true"' + (c ? ' class="' + c + '"' : '') + '>' + p + '</svg>';
+  const I = {
+    open: '<rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M8 9.5h8M8 14.5h5"/>', items: '<path d="M12 3.5l8 4.2v8.6l-8 4.2-8-4.2V7.7zM4 7.7l8 4.3 8-4.3M12 12v8.5"/>',
+    delivery: '<path d="M2.5 6h11.5v10.5H2.5zM14 10h4l3.5 3.3v3.2H14z"/><circle cx="7" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/>', collect: '<path d="M5 8.5h14l1 11.5H4zM8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5"/>',
+    done: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.4"/>', chev: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 4l-8 8 8 8"/>', ref: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.8 3.5v4.3h-4.3"/>',
+    set: '<path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.2" cy="7" r="2.3"/><circle cx="8.8" cy="17" r="2.3"/>', pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+    cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>', copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.500A2.5 2.5 0 0 0 4 6.500V13a2.500 2.500 0 0 0 2.500 2.500h2"/>',
+  };
+  const TITLE = { open: 'All Orders', items: 'By Item', delivery: 'Delivery', collect: 'Collection', done: 'Completed' };
+  const pill = (o) => o.s === 'open' && !o.d ? '' : '<span class="pill s-' + o.s + '">' + LABEL[o.s] + (o.s === 'shipped' && o.v ? ' · ' + esc(o.v) : '') + '</span>';
+  const bal = (o) => o.d ? '' : o.b > 0 ? '<span class="pill s-bal">Bal ' + money(o.b) + '</span>' : '<span class="pill s-paid">Paid</span>';
+  const its = (o, big) => mergeItems(o.i).map(([n, q]) => '<div class="it' + (big ? ' big1' : '') + '"><span class="q">' + q + '×</span><span>' + esc(n) + '</span></div>').join('');
+  const meta = (o) => esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'Ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'Shipped ' : 'Completed ') + day(o.d) : ''].filter(Boolean).join(' · '));
+  const waBtn = (o) => { const h = waLink(o); return h ? '<a class="wa" href="' + h + '">WhatsApp</a>' : ''; };
+  const foot = (o) => '<div class="ft"><span>' + meta(o) + '</span>' + waBtn(o) + '</div>';
+  const cell = (o) => '<div class="ord" data-k="' + esc(o.k) + '"><div class="hd"><b>' + esc(o.n) + '</b>' + pill(o) + bal(o) + '</div><div class="its">' + its(o) + '</div>' +
+    (o.w && !o.d ? '<div class="inf w">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div>' : '') + (o.a ? '<div class="inf a">' + svg(I.pin) + '<span>' + esc(o.a) + '</span></div>' : '') + foot(o) + '</div>';
+  function detail(o) {
+    const a = o.a || '', pc = (a.match(/(?<![\d-])(\d{6})(?![\d-])/) || [])[1] || '', unit = ((a.match(/#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i) || [])[0] || '').replace(/\s+/g, '');
+    const ph = String(o.p || o.c || '').replace(/\D/g, '').replace(/^65(?=\d{8}$)/, '');
+    const f = [['Name', o.n], ['Postal code', pc], ['Unit', unit], ['Phone', ph.length === 8 ? ph : ''], ['Address', a]].filter((r) => r[1]);
+    return '<div class="sec">Items</div><div class="grp its" style="padding:10px 16px">' + its(o, true) + '</div>' +
+      (o.w && !o.d ? '<div class="sec">Collection</div><div class="grp"><div class="inf w" style="padding:12px 16px;font-size:17px">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div></div>' : '') +
+      '<div class="sec"><span>' + (a ? 'Waybill' : 'Details') + '</span><span>Tap to copy</span></div><div class="grp">' + f.map(([l, v]) => '<button class="cp" data-copy="' + esc(v) + '"><span class="row"><span class="lb">' + l + '</span><span class="vl">' + esc(v) + '</span>' + svg(I.copy) + '</span></button>').join('') + '</div>' +
+      '<div class="sec">Contact</div><div class="grp"><div class="ft" style="margin-top:0;border:0;font-size:15px">' + '<span>' + meta(o).replace(' · ', '<br>') + '</span>' + waBtn(o) + '</div></div>';
+  }
+  function status(err) {
+    const w = watcher, on = w && w.state === 'online' && Date.now() - w.at < 15 * 60e3, fresh = Math.max(data.at || 0, on ? w.scanAt || 0 : 0), old = Date.now() - fresh > 3 * 3600e3 || err;
+    $('#upd').className = 'upd' + (old ? ' old' : '');
+    $('#upd').innerHTML = '<i></i>' + (on && w.scanProg ? 'Checking chats ' + esc(w.scanProg) : 'Updated ' + ago(fresh)) + (err ? ' · couldn’t refresh' : '');
+    let note = '', qr = '';
+    if (w && w.state === 'link' && w.qr && Date.now() - w.at < 5 * 60e3) qr = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small>Code from ' + Math.max(0, Math.round((Date.now() - w.at) / 1000)) + ' s ago. It changes every ~20 s.</small></div>';
+    else if (w && Date.now() - w.at > 15 * 60e3) note = 'Cloud watcher offline since ' + ago(w.at) + '. New orders won’t appear until it’s back.';
+    else if (w && (w.watchErr || w.syncErr)) note = 'Cloud watcher problem: ' + (w.watchErr || w.syncErr);
+    else if (w && w.state !== 'online') note = 'Cloud watcher is starting…';
+    $('#wt').innerHTML = note ? '<div class="note">' + esc(note) + '</div>' : ''; $('#qr').innerHTML = qr;
   }
   function render(err) {
-    if (!data) { if (ls.get('ord-token')) $('#out').innerHTML = err ? '<div class="setup"><div class="err">' + esc(err) + '</div><p><small class="h">Tap ⚙ to change the token.</small></p></div>' : '<div class="empty">Loading…</div>'; else setup(err); return; }
-    const fresh = Math.max(data.at || 0, watcher && watcher.state === 'online' && Date.now() - watcher.at < 15 * 60e3 ? (watcher.scanAt || 0) : 0);
-    const old = Date.now() - fresh > 3 * 3600e3;
-    $('#upd').className = 'upd' + (old ? ' old' : '');
-    const wOk = watcher && watcher.state === 'online' && Date.now() - watcher.at < 15 * 60e3 && !watcher.watchErr && !watcher.syncErr;
-    $('#upd').textContent = 'Updated ' + ago(fresh) + (wOk ? ' · ☁️ ' + (watcher.scanProg ? 'checking ' + watcher.scanProg : 'live') : '') + (old ? (watcher ? ' – see below' : ' – open WhatsApp Web on a laptop') : '') + (err ? ' · couldn\'t refresh' : '');
-    // cloud watcher (if you set one up): online, or needs its QR code scanned
-    const w = watcher, wEl = $('#wt'), qEl = $('#qr');
-    if (!w) { wEl.textContent = ''; qEl.innerHTML = ''; }
-    else if (w.state === 'link' && w.qr && Date.now() - w.at < 5 * 60e3) {
-      wEl.className = 'wt bad'; wEl.textContent = '☁️ Cloud watcher needs linking';
-      qEl.innerHTML = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop (the QR must be on another screen)</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small class="h">Code from ' + Math.max(0, Math.round((Date.now() - w.at) / 1000)) + ' s ago – it changes every ~20 s, so scan the newest one.</small></div>';
-    } else {
-      qEl.innerHTML = '';
-      const off = Date.now() - w.at > 15 * 60e3;
-      wEl.className = 'wt' + (off || w.syncErr ? ' bad' : '');
-      if (!off && w.state === 'online' && !w.watchErr && !w.syncErr) { wEl.textContent = ''; }   // all fine: just the ☁️ in the status line
-      else
-      wEl.textContent = off ? '☁️ Cloud watcher offline since ' + ago(w.at) : w.state === 'online' ? '☁️ Cloud watcher online' + (w.scanProg ? ' · checking chats ' + w.scanProg : w.scanAt ? ' · checked chats ' + ago(w.scanAt) : ' · reading chats…') + (w.watchErr ? ' · problem: ' + w.watchErr : '') + (w.syncErr ? ' · sync problem: ' + w.syncErr : '') : '☁️ Cloud watcher starting…';
-      if (w.watchErr) wEl.className = 'wt bad';
-    }
-    const all = data.orders, open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
-    // tabs: All orders · By item · Delivery · Collection (only when there are any) · Completed
+    const f = data && st.focus && data.orders.find((o) => o.k === st.focus); if (!f) st.focus = '';
+    const all = data ? data.orders : [], open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
     const nDl = open.filter((o) => o.s === 'delivery').length, nCo = open.filter((o) => o.s === 'collect').length;
-    // opening view: Delivery if any, else Collection if any, else All orders (until you pick a tab yourself)
     if (st.auto) st.t = nDl ? 'delivery' : nCo ? 'collect' : 'open';
     if (st.t === 'collect' && !nCo) st.t = 'open';
-    const tabs = [['open', 'All orders', ''], ['items', 'By item', ''], ['delivery', 'Delivery', nDl], nCo ? ['collect', 'Collection', nCo] : null, ['done', 'Completed', '']].filter(Boolean);
-    $('#tabs').innerHTML = tabs.map(([k, l, n]) => '<button data-t="' + k + '" class="t-' + k + (st.t === k ? ' on' : '') + '">' + l + (n !== '' ? ' <span class="n">' + n + '</span>' : '') + '</button>').join('');
-    let html = '';
-    const f = st.focus && all.find((o) => o.k === st.focus);
-    if (st.focus && !f) st.focus = '';
-    document.body.classList.toggle('focusing', !!f);
-    if (f) {
-      $('#out').innerHTML = '<button class="back" data-back="1">← All orders</button>' + card(f, true);
-      return;
-    }
-    if (st.t === 'open' || st.t === 'delivery' || st.t === 'collect') {
-      const list = open.filter((o) => (st.t === 'open' || o.s === st.t) && matches(o)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));   // order date, earliest first
-      html = list.map((o) => card(o)).join('');
-    } else if (st.t === 'done') {
-      html = done.filter(matches).sort((a, b) => b.d - a.d).map((o) => card(o)).join('');
-      if (html) html = '<small class="h" style="display:block;margin:4px 4px 0">Last 14 days</small>' + html;
-    } else {
-      // By item: one row per item with its total – tap to see who it's for (same buyer counted once)
+    const spin = $('#ref') && $('#ref').classList.contains('spin') ? ' spin' : '';
+    $('#nav').innerHTML = (f ? '<button class="nb back" data-back>' + svg(I.back) + TITLE[st.t] + '</button>' : '<span></span>') + '<span class="mid">' + (f ? esc(f.n) : TITLE[st.t]) + '</span><span class="r"><button class="nb' + spin + '" id="ref" aria-label="Refresh">' + svg(I.ref) + '</button>' + (f ? '' : '<button class="nb" id="menu" aria-label="Settings">' + svg(I.set) + '</button>') + '</span>';
+    $('#ttl').textContent = f ? f.n : TITLE[st.t]; $('#sb').style.display = f || !data ? 'none' : '';
+    $('#tabs').innerHTML = [['open', 'Orders'], ['items', 'Items'], ['delivery', 'Delivery', nDl], nCo ? ['collect', 'Collection', nCo] : null, ['done', 'Completed']].filter(Boolean).map(([k, l, n]) => '<button data-t="' + k + '" class="' + (st.t === k ? 'on' : '') + '"' + (st.t === k ? ' aria-current="page"' : '') + '>' + svg(I[k]) + l + (n ? '<span class="bd b-' + k + '">' + n + '</span>' : '') + '</button>').join('');
+    if (!data) { const t = ls.get('ord-token'); $('#out').innerHTML = '<div class="empty">' + svg(I.items) + (t ? err ? esc(err) : 'Loading…' : 'Connect to your toolkit to see your orders.') + '</div>'; if (!t) sheet(); return; }
+    status(err);
+    if (f) { $('#upd').innerHTML = pill(f) + bal(f); $('#wt').innerHTML = ''; $('#out').innerHTML = detail(f); return; }
+    const od = (o) => o.t || Infinity; let html = '';
+    if (st.t === 'items') {
       const by = new Map();
       for (const o of open) for (const [n, q] of o.i) {
         if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue;
         if (!by.has(n)) by.set(n, new Map());
-        const m = by.get(n), cur = m.get(o.k); m.set(o.k, [o, (cur ? cur[1] : 0) + (+q || 1)]);
+        const m = by.get(n), c = m.get(o.k); m.set(o.k, [o, (c ? c[1] : 0) + (+q || 1)]);
       }
-      // by order date, earliest first: buyers within an item, and items by their earliest order
-      const odate = (o) => o.t || Infinity;
-      const groups = [...by.entries()].map(([n, m]) => { const rows = [...m.values()].sort((a, b) => odate(a[0]) - odate(b[0])); return [n, rows, rows.reduce((x, y) => x + y[1], 0), odate(rows[0][0])]; })
-        .sort((a, b) => a[3] - b[3] || b[2] - a[2]);
-      const total = groups.reduce((x, g) => x + g[2], 0);
-      html = (groups.length ? '<div class="itot">' + groups.length + ' items · ' + total + ' pcs to pack</div><div class="igs">' : '') + groups.map(([n, rows, sum]) => {
+      const g = [...by.entries()].map(([n, m]) => { const r = [...m.values()].sort((a, b) => od(a[0]) - od(b[0])); return [n, r, r.reduce((x, y) => x + y[1], 0), od(r[0][0])]; }).sort((a, b) => a[3] - b[3] || b[2] - a[2]);
+      if (g.length) html = '<div class="sec"><span>' + g.length + (g.length === 1 ? ' item' : ' items') + '</span><span>' + g.reduce((x, y) => x + y[2], 0) + ' pcs to pack</span></div><div class="grp">' + g.map(([n, r, sum]) => {
         const ex = st.exp.has(n) || !!st.q;
-        return '<div class="ig' + (ex ? ' ex' : '') + '"><button class="ih" data-ex="' + esc(n) + '"><span class="in">' + esc(n) + '<small>' + rows.length + (rows.length === 1 ? ' buyer' : ' buyers') + '</small></span><span class="iq">' + sum + '</span><span class="chev"></span></button>' +
-          (ex ? '<div class="box">' + rows.map(([o, q]) => '<div class="ln" data-k="' + esc(o.k) + '"><span class="n">' + esc(o.n) + (q > 1 ? ' <span class="x">×' + q + '</span>' : '') + '</span>' + (o.s !== 'open' ? pill(o) : '') + balPill(o) + '</div>').join('') + '</div>' : '') + '</div>';
-      }).join('') + (groups.length ? '</div>' : '');
+        return '<div class="cell' + (ex ? ' ex' : '') + '"><button class="row" data-ex="' + esc(n) + '" aria-expanded="' + ex + '"><span class="nm">' + esc(n) + '<small>' + r.length + (r.length === 1 ? ' buyer' : ' buyers') + '</small></span><span class="ct">' + sum + '</span>' + svg(I.chev, 'chev') + '</button>' +
+          (ex ? '<div class="subs">' + r.map(([o, q]) => '<div class="sub" data-k="' + esc(o.k) + '"><div class="row"><span class="nm">' + esc(o.n) + (q > 1 ? ' <em>×' + q + '</em>' : '') + '</span>' + pill(o) + bal(o) + '</div></div>').join('') + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    } else {
+      const list = (st.t === 'done' ? done.sort((a, b) => b.d - a.d) : open.filter((o) => st.t === 'open' || o.s === st.t).sort((a, b) => od(a) - od(b))).filter(matches), due = list.reduce((x, o) => x + (o.d ? 0 : +o.b || 0), 0);
+      if (list.length) html = '<div class="sec"><span>' + (st.t === 'done' ? 'Last 14 days' : list.length + (list.length === 1 ? ' order' : ' orders')) + '</span><span>' + (due ? money(due) + ' due' : '') + '</span></div>' + list.map(cell).join('');
     }
-    $('#out').innerHTML = html || '<div class="empty">' + (st.q ? 'Nothing matches.' : st.t === 'done' ? 'No completed orders in the last 14 days.' : st.t === 'delivery' ? 'No orders waiting for delivery.' : 'No open orders 🎉') + '</div>';
+    $('#out').innerHTML = html || '<div class="empty">' + svg(I[st.t]) + (st.q ? 'No matches for “' + esc(st.q) + '”' : { done: 'No completed orders in the last 14 days', delivery: 'No orders waiting for delivery', items: 'Nothing to pack' }[st.t] || 'No open orders') + '</div>';
   }
-  // tap an order → only that order; "← All orders" (or swiping back) → the list again
-  function fallbackCopy(v) { const t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, v.length); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok; }
-  function toast(m) { let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } t.textContent = m; clearTimeout(t._h); t._h = setTimeout(() => t.remove(), 1600); }
+  function sheet() {
+    if ($('.dim')) return;
+    const d = document.createElement('div'); d.className = 'dim';
+    d.innerHTML = '<div class="sheet" role="dialog" aria-label="Settings"><div class="bar"><button class="nb" data-x>Cancel</button><b>Sync token</b><button class="nb" data-ok>Save</button></div><div class="grp"><input id="tok" type="password" placeholder="Paste token (ghp_…)" autocomplete="off" aria-label="Sync token"></div><p>Use the same GitHub token as the toolkit’s sync. It stays on this device.</p></div>';
+    d.onclick = (e) => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); else if (e.target.closest('[data-ok]')) { const v = $('#tok').value.trim(); if (!v) return; ls.set('ord-token', v); ls.del('ord-gist'); d.remove(); render(); load(); } };
+    document.body.appendChild(d);
+  }
   const unfocus = () => { if (st.focus) { st.focus = ''; render(); window.scrollTo(0, st.y || 0); } };
+  const solid = () => $('#nav').classList.toggle('solid', window.scrollY > 38);
+  document.addEventListener('scroll', solid, { passive: true });
+  $('#nav').onclick = (e) => { if (e.target.closest('#ref')) load(); else if (e.target.closest('#menu')) sheet(); else if (e.target.closest('[data-back]')) history.state && history.state.focus ? history.back() : unfocus(); };
   $('#out').onclick = (e) => {
     const cp = e.target.closest('[data-copy]');
-    if (cp) {
-      const v = cp.dataset.copy, done = () => { cp.classList.add('ok'); toast('Copied: ' + v); setTimeout(() => cp.classList.remove('ok'), 1200); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done, () => fallbackCopy(v) && done());
-      else if (fallbackCopy(v)) done();
-      return;
-    }
-    if (e.target.closest('[data-back]')) { history.state && history.state.focus ? history.back() : unfocus(); return; }
-    const exb = e.target.closest('[data-ex]');
-    if (exb) { const n = exb.dataset.ex; st.exp.has(n) ? st.exp.delete(n) : st.exp.add(n); render(); return; }
-    const c = e.target.closest('[data-k]');
-    if (e.target.closest('.wa') || !c || c.classList.contains('focus')) return;   // the WhatsApp button opens the chat; a tap elsewhere isolates the order           // the focused card is a link to the chat
-    st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
+    if (cp) { const v = cp.dataset.copy, ok = () => { cp.classList.add('ok'); toast('Copied ' + v); setTimeout(() => cp.classList.remove('ok'), 900); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(ok, () => fallbackCopy(v) && ok()); else if (fallbackCopy(v)) ok(); return; }
+    if (e.target.closest('.wa')) return;
+    const x = e.target.closest('[data-ex]'); if (x) { const n = x.dataset.ex; st.exp.has(n) ? st.exp.delete(n) : st.exp.add(n); render(); return; }
+    const c = e.target.closest('[data-k]'); if (!c) return;
+    st.auto = false; st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
+    for (const el of [$('#out'), $('#big')]) { el.classList.add('push'); setTimeout(() => el.classList.remove('push'), 320); }
   };
   window.addEventListener('popstate', unfocus);
-  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.auto = false; st.t = b.dataset.t; render(); window.scrollTo(0, 0); };
-  $('#q').oninput = (e) => { st.focus = ''; st.q = e.target.value.trim().toLowerCase(); render(); };
-  $('#ref').onclick = () => load();
-  $('#menu').onclick = () => { data = null; setup(); };
+  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.auto = false; st.t = b.dataset.t; const t = $('.toast'); if (t) t.remove(); render(); window.scrollTo(0, 0); };
+  $('#q').oninput = (e) => { st.auto = false; st.q = e.target.value.trim().toLowerCase(); render(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   setInterval(() => { if (!document.hidden) load(); }, 60e3);
-  setInterval(() => { if (!document.hidden && watcher && watcher.state === 'link') load(); }, 4000);   // QR showing: keep it fresh
+  setInterval(() => { if (!document.hidden && watcher && watcher.state === 'link') load(); }, 4000);
   render(); load();
 })();
 </script>
