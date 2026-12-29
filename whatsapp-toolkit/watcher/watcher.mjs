@@ -64,6 +64,59 @@ async function report(state, extra = {}) {
   } catch (e) { log('status report failed:', e.message); }
 }
 
+// ---------- health report ----------
+// A separate, unlisted Gist with counts and fixed phrases only – NEVER buyer names, numbers, addresses, items or messages –
+// so the watcher can be checked from anywhere with just its link.
+const HDESC = 'imbbloh watcher health (no buyer data)', HFILE = 'watcher-health.txt', STARTED = Date.now();
+const REASONS = ['no chat menu', '"Add to list" not in the menu', 'list window did not open', 'list not in the window', 'the tick did not register', 'list window did not close',
+  'a WhatsApp pop-up is in the way', 'text in the message box', 'chat did not open in time', 'unread messages, or chat not found'];
+const safeReason = (r) => (REASONS.includes(r) ? r : 'other reason');
+const safeErr = (e) => (!e ? 'none' : (String(e).match(/^GitHub answered \d{3}|^GitHub \d{3}|^No connection to GitHub|^GitHub timed out|^Sync data is too large/) || ['other error'])[0]);
+const when = (t) => (t ? new Date(t).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' (' + Math.round((Date.now() - t) / 60e3) + ' min before this report)' : 'never');
+let healthId = '', healthUrl = '', lastHealth = '', lastHealthAt = 0;
+async function health(state, st = {}, sha = '') {
+  if (Date.now() - lastHealthAt < 60e3) return;                                // at most once a minute
+  const l = st.lists || {}, n = (x) => Number(x) || 0;
+  const key = JSON.stringify([state, sha, l.have, l.want, l.fails, safeErr(st.watchErr), safeErr(st.syncErr)]);
+  if (key === lastHealth && Date.now() - lastHealthAt < 5 * 60e3) return;      // unchanged: every 5 minutes
+  lastHealthAt = Date.now();
+  const rows = [
+    'imbbloh cloud watcher - health report (no buyer data)', '',
+    'Report written: ' + new Date().toISOString() + ' = ' + when(Date.now()).replace(/ \(.*/, '') + ' Singapore',
+    'State: ' + state,
+    'Program version: ' + (/^[0-9a-f]{7,40}$/.test(sha) ? sha.slice(0, 7) : 'unknown') + ', running since ' + when(STARTED),
+    'Free memory: ' + Math.round(os.freemem() / 1048576) + ' of ' + Math.round(os.totalmem() / 1048576) + ' MB', '',
+    'Last full chat check: ' + when(n(st.scanAt)),
+    'Checking now: ' + (/^\d+\/\d+$/.test(st.scanProg || '') ? st.scanProg : 'no'),
+    'Last sync: ' + when(n(st.syncAt)),
+    'Chat check error: ' + safeErr(st.watchErr), 'Sync error: ' + safeErr(st.syncErr), '',
+    'Auto-lists: ' + (l.on ? 'on' : 'off'),
+    ...['Ready', 'Collection', 'Delivery'].map((k) => k + ': ' + n(l.have && l.have[k]) + ' of ' + n(l.want && l.want[k]) + ' recorded in the list'),
+    'Last added by the watcher: ' + when(n(l.lastW)), 'Last added by a laptop or iPad: ' + when(n(l.lastD)), 'Added by the watcher in the last 24 h: ' + n(l.w24), '',
+    'Not in the list yet: ' + n(l.missing),
+    ...(Array.isArray(l.fails) ? l.fails : []).slice(0, 15).map((f) => ' - for ' + (['Ready', 'Collection', 'Delivery'].includes(f.want) ? f.want : '?') + ': ' + (f.at ? safeReason(f.why) + ', last tried ' + when(n(f.at)) : 'not tried yet')),
+  ];
+  try {
+    if (!healthId) {
+      for (let p = 1; p <= 5 && !healthId; p++) {
+        const list = await gh('GET', '/gists?per_page=100&page=' + p); if (!list.length) break;
+        const g = list.find((x) => x.description === HDESC && x.files && x.files[HFILE]); if (g) { healthId = g.id; healthUrl = g.html_url || ''; }
+      }
+      if (!healthId) { const g = await gh('POST', '/gists', { description: HDESC, public: false, files: { [HFILE]: { content: rows.join('\n') } } }); healthId = g.id; healthUrl = g.html_url || ''; lastHealth = key; return; }
+    }
+    await gh('PATCH', '/gists/' + healthId, { files: { [HFILE]: { content: rows.join('\n') } } }); lastHealth = key;
+  } catch (e) { log('health report failed:', e.message); }
+}
+// counts for the health report, worked out inside the page so names never leave it
+const listStats = () => {
+  const J = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+  const L = { ready: 'Ready', collect: 'Collection', delivery: 'Delivery' }, rec = J('imb-listed2') || {}, fail = J('imb-listfail') || {}, snap = J('wor-snapshot') || {};
+  const os = (snap.orders || []).filter((o) => L[o.s]), have = {}, want = {}, fails = [];
+  for (const o of os) { const w = L[o.s]; want[w] = (want[w] || 0) + 1; if ((rec[o.k] || {}).l === w) have[w] = (have[w] || 0) + 1; else { const f = fail[o.k]; fails.push(f && f.want === w ? { want: w, why: f.why, at: f.at } : { want: w }); } }
+  const all = Object.values(rec).filter((r) => r && r.l && r.at > 1), last = (b) => Math.max(0, ...all.filter((r) => r.by === b).map((r) => r.at));
+  return { on: J('imb-lists-on') === true, have, want, missing: fails.length, fails, lastW: last('watcher'), lastD: last('device'), w24: all.filter((r) => r.by === 'watcher' && r.at > Date.now() - 864e5).length };
+};
+
 async function main() {
   await findGist();
   const ctx = await chromium.launchPersistentContext(DATA, {
@@ -119,9 +172,12 @@ async function main() {
         return { ready, qr: !!qr, blocked, scanAt: +localStorage.getItem('wor-scanAt') || 0, scanProg: localStorage.getItem('wor-scanProg') || '', watchErr: localStorage.getItem('imb-watch-err') || '', syncAt: +localStorage.getItem('imb-sync-at') || 0, syncErr: localStorage.getItem('imb-sync-err') || '' };
       });
       linking = !st.ready && st.qr;
+      if (!st.ready) await health(st.qr ? 'needs linking (QR code to scan)' : st.blocked ? 'WhatsApp is open elsewhere' : 'starting', st, sha);
       if (st.ready) {
         lastQr = '';
-        await report('online', { scanAt: st.scanAt, scanProg: st.scanProg, watchErr: st.watchErr, syncAt: st.syncAt, syncErr: st.syncErr });
+        try { st.lists = await page.evaluate(listStats); } catch {}
+        await health('online', st, sha);
+        await report('online', { scanAt: st.scanAt, scanProg: st.scanProg, watchErr: st.watchErr, syncAt: st.syncAt, syncErr: st.syncErr, healthUrl });
       } else if (st.qr) {
         const el = await page.$('canvas[aria-label*="Scan" i], div[data-ref] canvas, [data-ref] canvas');
         const png = el ? (await el.screenshot({ type: 'png' })).toString('base64') : '';

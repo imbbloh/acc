@@ -41,3 +41,7 @@ The watcher updates itself: every 10 minutes it checks this repo, reloads WhatsA
 - Unread chats are skipped so they stay unread; they're checked once you've read them.
 - Status: `sudo systemctl status imb-watcher` · logs: `sudo journalctl -u imb-watcher -f` · restart: `sudo systemctl restart imb-watcher`
 - Remove: `sudo systemctl disable --now imb-watcher`, then unlink it under Linked devices on your phone.
+
+## Health report
+
+The watcher writes `watcher-health.txt` to a separate, unlisted Gist every few minutes: state, version, last check, list counts and fixed reasons. It never contains buyer names, numbers, addresses, items or messages. Copy its link from the orders page → settings.
