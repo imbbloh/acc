@@ -73,6 +73,7 @@
   .sheet{width:100%;background:var(--bg);border-radius:14px 14px 0 0;padding:0 0 calc(24px + var(--bot));animation:up .28s cubic-bezier(.2,.8,.2,1)} @keyframes up{from{transform:translateY(100%)}}
   .sheet .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:54px;padding:0 8px} .sheet .bar b{font-weight:600} .sheet .bar .nb:last-child{justify-self:end;font-weight:600;padding:0 8px} .sheet .bar .nb:first-child{justify-self:start;padding:0 8px}
   .sheet .grp{margin:6px 16px} .sheet input{width:100%;border:0;outline:0;background:none;font:inherit;height:46px;padding:0 16px} .sheet p{font-size:13px;color:var(--mut);margin:7px 32px 0} .sheet .err{color:#c4261d}
+  .sheet{max-height:88vh;overflow-y:auto} .sheet .bar{position:sticky;top:0;background:var(--bg);z-index:1} .lh{font-size:13px;color:var(--mut);margin:20px 32px 6px} .lr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 16px;font-size:16px} .lr+.lr{border-top:.5px solid rgba(60,60,67,.2)} .lr small{display:block;font-size:13px;color:var(--mut);margin-top:1px} .lr em{font-style:normal;color:var(--mut);white-space:nowrap}
   .toast{position:fixed;left:50%;bottom:calc(66px + var(--bot));transform:translateX(-50%);background:rgba(40,40,42,.94);color:#fff;font-size:14px;padding:9px 16px;border-radius:20px;z-index:30;max-width:88%;text-align:center}
   button:focus-visible,a:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
   @media (min-width:700px){.big,main,.search,.note,.qr{max-width:640px;margin-left:auto;margin-right:auto}}
@@ -89,7 +90,7 @@
 <script>
 (() => {
   const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json', WFILE = 'watcher-status.json';
-  let watcher = null;
+  let watcher = null, lists = null;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
@@ -123,7 +124,9 @@
       try { const wf = g.files[WFILE]; watcher = wf ? JSON.parse(wf.content) : null; } catch { watcher = null; }
       const f = g.files[FILE]; let text = f.content;
       if (f.truncated) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text();
-      const snap = JSON.parse((JSON.parse(text).keys['wor-snapshot'] || {}).v || 'null');
+      const keys = JSON.parse(text).keys, val = (k) => { try { return JSON.parse((keys[k] || {}).v || 'null'); } catch { return null; } };
+      lists = { on: val('imb-lists-on'), rec: val('imb-listed2'), fail: val('imb-listfail') || {} };
+      const snap = val('wor-snapshot');
       if (!snap && watcher) { data = { at: watcher.at, orders: [] }; render(); return; }
       if (!snap) throw new Error('No orders yet – open WhatsApp Web with the latest toolkit on a laptop (sync on) and wait a minute.');
       data = snap; ls.set('ord-cache', JSON.stringify(snap)); render();
@@ -207,10 +210,25 @@
     }
     $('#out').innerHTML = html || '<div class="empty">' + svg(I[st.t]) + (st.q ? 'No matches for “' + esc(st.q) + '”' : { done: 'No completed orders in the last 14 days', delivery: 'No orders waiting for delivery', items: 'Nothing to pack' }[st.t] || 'No open orders') + '</div>';
   }
+  const at = (t) => new Date(t).toLocaleString('en-SG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  // which chats the watcher put in a WhatsApp list, and which are still missing
+  function listCheck() {
+    if (!lists || !data) return '';
+    const h = (t) => '<div class="lh">' + t + '</div>', row = (a, b, c) => '<div class="lr"><span>' + esc(a) + (c ? '<small>' + esc(c) + '</small>' : '') + '</span><em>' + esc(b) + '</em></div>';
+    const w = watcher, on = w && w.state === 'online' && Date.now() - w.at < 15 * 60e3;
+    let html = h('Cloud watcher') + '<div class="grp">' + row(on ? 'Online' : 'Not online', w ? 'Seen ' + ago(w.at) : 'Never seen') + (w && w.scanAt ? row('Last chat check', w.scanProg ? 'Now: ' + w.scanProg : ago(w.scanAt)) : '') + '</div>';
+    if (!lists.rec) return html + '<p>List details appear after the watcher’s next update.</p>';
+    const W = ['ready', 'collect', 'delivery'], os = data.orders.filter((o) => W.includes(o.s)), isIn = (o) => (lists.rec[o.k] || {}).l === LABEL[o.s], miss = os.filter((o) => !isIn(o));
+    html += h('WhatsApp lists') + '<div class="grp">' + W.map((s) => { const a = os.filter((o) => o.s === s); return row(LABEL[s], a.filter(isIn).length + ' of ' + a.length + ' in list'); }).join('') + '</div>';
+    if (miss.length) html += h('Not in the list yet') + '<div class="grp">' + miss.map((o) => { const f = lists.fail[o.k]; return row(o.n, LABEL[o.s], f && f.want === LABEL[o.s] ? at(f.at) + ' · ' + f.why : 'Not tried yet'); }).join('') + '</div>';
+    const name = (k) => (data.orders.find((o) => o.k === k) || {}).n, last = Object.entries(lists.rec).filter(([k, r]) => r.at > 1 && r.l && name(k)).sort((a, b) => b[1].at - a[1].at).slice(0, 5);
+    if (last.length) html += h('Last added') + '<div class="grp">' + last.map(([k, r]) => row(name(k), r.l, at(r.at) + ' · by ' + (r.by === 'watcher' ? 'cloud watcher' : 'laptop or iPad'))).join('') + '</div>';
+    return html + (lists.on === false ? '<p>Auto-lists are switched off in the toolkit.</p>' : '');
+  }
   function sheet() {
     if ($('.dim')) return;
     const d = document.createElement('div'); d.className = 'dim';
-    d.innerHTML = '<div class="sheet" role="dialog" aria-label="Settings"><div class="bar"><button class="nb" data-x>Cancel</button><b>Sync token</b><button class="nb" data-ok>Save</button></div><div class="grp"><input id="tok" type="password" placeholder="Paste token (ghp_…)" autocomplete="off" aria-label="Sync token"></div><p>Use the same GitHub token as the toolkit’s sync. It stays on this device.</p></div>';
+    d.innerHTML = '<div class="sheet" role="dialog" aria-label="Settings"><div class="bar"><button class="nb" data-x>Cancel</button><b>Settings</b><button class="nb" data-ok>Save</button></div><div class="grp"><input id="tok" type="password" placeholder="Paste token (ghp_…)" autocomplete="off" aria-label="Sync token"></div><p>Use the same GitHub token as the toolkit’s sync. It stays on this device.</p>' + listCheck() + '</div>';
     d.onclick = (e) => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); else if (e.target.closest('[data-ok]')) { const v = $('#tok').value.trim(); if (!v) return; ls.set('ord-token', v); ls.del('ord-gist'); d.remove(); render(); load(); } };
     document.body.appendChild(d);
   }

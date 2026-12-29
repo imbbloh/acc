@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 22:10');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 22:45');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-listed2', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-listed2', 'imb-listfail', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect' || k === 'imb-listed2') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect' || k === 'imb-listed2' || k === 'imb-listfail') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       // delivery marks: the newer mark wins, but the most complete address is kept from either side
       if (k === 'wor-delivery') {
         const sc = (a) => (!a ? 0 : 1 + (/\d{6}/.test(a) ? 2 : 0) + (/#\s?\d/.test(a) ? 1 : 0));
@@ -1628,8 +1628,12 @@
         if (hooks.listsOn()) {
           for (const pnd of hooks.listPending().slice(0, 6)) {
             if (scanning) break;
-            if (await openChatByTitle(pnd.chat, pnd.phone, { quiet: true, skipUnread: true })) { await sleep(3000); await hooks.listNow(); await sleep(800); }
-            else hooks.listSkip(pnd.key);
+            if (await openChatByTitle(pnd.chat, pnd.phone, { quiet: true, skipUnread: true })) {
+              let ready = false;
+              for (let t = 0; t < 40 && !ready; t++) { await sleep(500); ready = chatKey(openChatTitle()) === pnd.key; }   // the chat can take a while to open here
+              if (!ready) { hooks.listSkip(pnd.key, pnd.want, 'chat did not open in time'); continue; }
+              await sleep(1500); await hooks.listNow(); await sleep(800);
+            } else hooks.listSkip(pnd.key, pnd.want, 'unread messages, or chat not found');
           }
         }
       } catch (e) { console.log('[' + P + '] watcher lists', e && e.message); }
@@ -1809,11 +1813,16 @@
       localStorage.setItem('imb-listed2', JSON.stringify(n)); return n;
     };
     const applied = () => Object.fromEntries(Object.entries(records()).map(([c, r]) => [c, r.l]));
-    const record = (key, l) => { const r = records(); r[key] = { l, at: Date.now() }; localStorage.setItem('imb-listed2', JSON.stringify(r)); };
+    const record = (key, l) => { const r = records(); r[key] = { l, at: Date.now(), by: by() }; localStorage.setItem('imb-listed2', JSON.stringify(r)); };
     const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-    async function until(fn, ms = 3000) { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
+    const WATCHER = () => lsGetQ('imb-watcher', false) === true;
+    const by = () => (WATCHER() ? 'watcher' : 'device');
+    // why a chat isn't in its list yet (shown on the orders page → ⚙)
+    const failLog = (key, want, reason) => { const f = lsGetQ('imb-listfail', {}); f[key] = { at: Date.now(), want, why: reason, by: by() }; localStorage.setItem('imb-listfail', JSON.stringify(f)); };
+    // the cloud server is slow: its menus and windows get 5x longer to appear
+    async function until(fn, ms = 3000) { if (WATCHER()) ms *= 5; const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
     const dialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => vis(d) && /Choose list/.test(d.innerText || ''));
     const rowFor = (d, name) => { const m = (c) => (c.innerText || '').replace(/\u200e/g, '').trim().split('\n')[0] === name; return [...d.querySelectorAll('[role="checkbox"]')].find(m) || ([...d.querySelectorAll('[role="listitem"]')].find(m) || {}).querySelector?.call([...d.querySelectorAll('[role="listitem"]')].find(m), '[role="checkbox"], input[type="checkbox"]') || null; };
     function statusOf(key) {
@@ -1868,7 +1877,7 @@
       // don't get in the way: not while you're typing, a menu or window is open, or right after you clicked something
       const box = document.querySelector('#main footer div[contenteditable="true"]');
       const popup = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.width < window.innerWidth * 0.9; });   // (WhatsApp keeps one page-wide "dialog" around)
-      if ((box && (box.innerText || '').trim()) || popup || (!force && Date.now() - lastUserInput < 2500)) return;
+      if ((box && (box.innerText || '').trim()) || popup || (!force && Date.now() - lastUserInput < 2500)) { if (force) failLog(key, want, popup ? 'a WhatsApp pop-up is in the way' : 'text in the message box'); return; }
       if (window.__imbMenuJob || ORD.openChatTitle() !== title) return;
       running = true; window.__imbMenuJob = 'list';
       try {
@@ -1876,6 +1885,7 @@
         if (ok) delete fails[key];
         else {                                           // try again later, waiting longer each time (never give up for good)
           const f = fails[key] = { n: ((fails[key] || {}).n || 0) + 1, at: Date.now() };
+          failLog(key, want, why);
           console.log('[imbbloh lists] could not put this chat in "' + want + '" (try ' + f.n + '): ' + why);
           if (f.n === 3) hooks.toast('Couldn\'t add this chat to "' + want + '" yet – still trying', true);
         }
@@ -1886,7 +1896,7 @@
     let lastUserInput = 0, why = ''; const fails = {}, warned = {};
     const waiting = (key) => { const f = fails[key]; return !!f && Date.now() - f.at < (f.n < 3 ? 5e3 : Math.min(f.n * 60e3, 10 * 60e3)); };
     for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
-    setInterval(tick, 2000);
+    setInterval(() => { if (!WATCHER()) tick(); }, 2000);     // (the watcher runs it itself, chat by chat)
     // chats whose list doesn't match their status (for the cloud watcher to fix)
     const skipped = {};
     function pending() {
@@ -1900,10 +1910,10 @@
       }
       return out;
     }
-    return { on, set, NAMES, now: () => tick(true), pending, skip: (k) => { skipped[k] = Date.now(); } };
+    return { on, set, NAMES, now: () => tick(true), pending, skip: (k, want, reason) => { skipped[k] = Date.now(); if (reason) failLog(k, want, reason); } };
   })();
 
-  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v); hooks.listNow = () => LIST.now(); hooks.listPending = () => LIST.pending(); hooks.listSkip = (k) => LIST.skip(k);
+  hooks.listsOn = () => LIST.on(); hooks.setListsOn = (v) => LIST.set(v); hooks.listNow = () => LIST.now(); hooks.listPending = () => LIST.pending(); hooks.listSkip = (k, w, r) => LIST.skip(k, w, r);
   function drawBar(force) {
     const { bar, mini } = ensure();
     const c = findFooterBox();
