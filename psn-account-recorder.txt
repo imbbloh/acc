@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.17.0
+// @version      2.18.0
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -330,6 +330,50 @@
     signinNextDone = true;
     (nextBtn.closest('a, button, [role="button"]') || nextBtn).click();
     dbg('auto-clicked Next (sign-in page)');
+  }
+
+  // ---- AUTO-ADVANCE: "Personalized Content" page ------------------------
+  // Leaves the toggles at their defaults and clicks Confirm. Identified by the
+  // personalization text so it never fires elsewhere.
+  let personalizedReadyAt = 0, personalizedDone = false;
+  function onPersonalizedPage() {
+    return [...document.querySelectorAll('h1,h2,h3,div,span,p')]
+      .some(n => /personalized (purchase recommendations|advertising|content)/i.test(n.textContent || '') && (n.textContent || '').length < 80);
+  }
+  function autoConfirmPersonalized() {
+    if (personalizedDone) return;
+    const btn = findClickable(/^\s*confirm\s*$/i);
+    if (!btn || !onPersonalizedPage()) { personalizedReadyAt = 0; return; }
+    if (!personalizedReadyAt) { personalizedReadyAt = Date.now(); return; }
+    if (Date.now() - personalizedReadyAt < 1000) return;
+    personalizedDone = true;
+    (btn.closest('a, button, [role="button"]') || btn).click();
+    dbg('auto-clicked Confirm (personalized content)');
+  }
+
+  // ---- FINAL PAGE: expand password section + Create an Account -----------
+  // On the sign-in-method page, expands "Sign In with Password" so the password
+  // field renders (autofillPassword then fills it), and once it's filled, clicks
+  // "Create an Account".
+  let createReadyAt = 0, createDone = false;
+  function autoCreateAccount() {
+    const createBtn = findClickable(/^\s*create an account\s*$/i);
+    const onFinalPage = !!(findClickable(/sign in with passkey/i) || findClickable(/sign in with password/i) || passwordInputEl());
+    if (!createBtn || !onFinalPage) { createReadyAt = 0; return; }
+    if (createDone) return;
+    const pwEl = passwordInputEl();
+    if (!pwEl) {   // password section still collapsed -> expand it
+      const toggle = findClickable(/sign in with password/i);
+      if (toggle) (toggle.closest('button, [role="button"], a, div') || toggle).click();
+      createReadyAt = 0;
+      return;      // autofillPassword fills on the next tick
+    }
+    if (!(pwEl.value || '').trim()) { createReadyAt = 0; return; }   // wait for the password
+    if (!createReadyAt) { createReadyAt = Date.now(); return; }      // settle timer
+    if (Date.now() - createReadyAt < 1200) return;
+    createDone = true;
+    (createBtn.closest('a, button, [role="button"]') || createBtn).click();
+    dbg('auto-clicked Create an Account');
   }
 
   function scanFields() {
@@ -903,6 +947,8 @@
       autofillPassword();
       autoNextInfo();
       autoNextSignIn();
+      autoConfirmPersonalized();
+      autoCreateAccount();
       updateDraft();
       // Commit happens on the Sony account-created page (see WIRING), not here.
     } catch (e) { dbg('tick error', e); }
