@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 23:20');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 00:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -25,11 +25,11 @@
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
-    let applying = false, timer = null, running = false;
+    let applying = false, timer = null, running = false, pauseUntil = 0;
     const token = () => get('imb-sync-token') || '';
     // remember when one of the shared settings changed on this device (only once sync is on)
     const _set = Storage.prototype.setItem, _rem = Storage.prototype.removeItem;
-    const stamp = (k) => { if (applying || !token() || !KEYS.includes(k)) return; const m = meta(); m[k] = Date.now(); _set.call(localStorage, 'imb-sync-meta', JSON.stringify(m)); clearTimeout(timer); timer = setTimeout(() => run(), 4000); };
+    const stamp = (k) => { if (applying || !token() || !KEYS.includes(k)) return; const m = meta(); m[k] = Date.now(); _set.call(localStorage, 'imb-sync-meta', JSON.stringify(m)); clearTimeout(timer); timer = setTimeout(() => run(), get('imb-watcher') === 'true' ? 20000 : 4000); };
     Storage.prototype.setItem = function (k, v) { const r = _set.call(this, k, v); if (this === localStorage) stamp(k); return r; };
     Storage.prototype.removeItem = function (k) { const r = _rem.call(this, k); if (this === localStorage) stamp(k); return r; };
 
@@ -88,7 +88,7 @@
       return null;
     }
     async function run(manual) {
-      if (!token() || running) return; running = true;
+      if (!token() || running || (!manual && Date.now() < pauseUntil)) return; running = true;
       try {
         const id = await findGist();
         const g = await http('GET', 'https://api.github.com/gists/' + id);
@@ -119,6 +119,7 @@
         if (manual) hooks.toast('✓ Synced' + (localChanged ? ' – updated from your other device' : ''));
       } catch (e) {
         applying = false; put('imb-sync-err', e.message);
+        if (/answered (403|429)/.test(e.message)) pauseUntil = Date.now() + 3 * 60e3;      // GitHub asked us to slow down: wait, the next round sends everything
         if (manual) hooks.toast('Sync failed: ' + e.message, true); else console.log('[imbbloh sync]', e.message);
       } finally { running = false; }
     }
@@ -1842,7 +1843,7 @@
     const failLog = (key, want, reason) => { const f = lsGetQ('imb-listfail', {}); f[key] = { at: Date.now(), want, why: reason, by: by() }; localStorage.setItem('imb-listfail', JSON.stringify(f)); };
     const failOnce = (key, want, reason) => { const f = lsGetQ('imb-listfail', {})[key]; if (!f || f.want !== want || f.why !== reason) failLog(key, want, reason); };
     // the cloud server is slow: its menus and windows get 5x longer to appear
-    async function until(fn, ms = 3000) { if (WATCHER()) ms *= 5; const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return null; }
+    async function until(fn, ms = 3000) { if (WATCHER()) ms *= 10; const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await sleep(120); } return fn() || null; }   // (one last look: on a busy server the wait itself can overrun)
     const dialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => vis(d) && /Choose list/.test(d.innerText || ''));
     const rowFor = (d, name) => { const m = (c) => (c.innerText || '').replace(/\u200e/g, '').trim().split('\n')[0] === name; return [...d.querySelectorAll('[role="checkbox"]')].find(m) || ([...d.querySelectorAll('[role="listitem"]')].find(m) || {}).querySelector?.call([...d.querySelectorAll('[role="listitem"]')].find(m), '[role="checkbox"], input[type="checkbox"]') || null; };
     function statusOf(key) {

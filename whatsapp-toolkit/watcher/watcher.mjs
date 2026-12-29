@@ -56,14 +56,16 @@ async function findGist() {
   return (gistId = g.id);
 }
 // status for the orders page: online / needs linking (with the QR picture) / starting
-let lastReport = '', lastReportAt = 0;
+let lastReport = '', lastReportAt = 0, lastState = '', pauseUntil = 0;   // pauseUntil: GitHub said we save too often
+const slowDown = (e) => { if (/GitHub (403|429)/.test(e.message)) pauseUntil = Date.now() + 3 * 60e3; };
 async function report(state, extra = {}) {
   const body = JSON.stringify({ state, ...extra });
   if (body === lastReport && Date.now() - lastReportAt < 5 * 60e3) return;     // unchanged: at most every 5 min
+  if (Date.now() < pauseUntil || (state === lastState && state !== 'link' && Date.now() - lastReportAt < 60e3)) return;   // progress: once a minute is enough
   try {
     await gh('PATCH', '/gists/' + (await findGist()), { files: { [STATUS]: { content: JSON.stringify({ at: Date.now(), state, ...extra }) } } });
-    lastReport = body; lastReportAt = Date.now();
-  } catch (e) { log('status report failed:', e.message); }
+    lastReport = body; lastReportAt = Date.now(); lastState = state;
+  } catch (e) { slowDown(e); log('status report failed:', e.message); }
 }
 
 // ---------- health report ----------
@@ -77,7 +79,7 @@ const safeErr = (e) => (!e ? 'none' : (String(e).match(/^GitHub answered \d{3}|^
 const when = (t) => (t ? new Date(t).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' (' + Math.round((Date.now() - t) / 60e3) + ' min before this report)' : 'never');
 let healthId = '', healthUrl = '', lastHealth = '', lastHealthAt = 0;
 async function health(state, st = {}, sha = '') {
-  if (Date.now() - lastHealthAt < 60e3) return;                                // at most once a minute
+  if (Date.now() < pauseUntil || Date.now() - lastHealthAt < 2 * 60e3) return;   // at most every 2 minutes
   const l = st.lists || {}, n = (x) => Number(x) || 0;
   const key = JSON.stringify([state, sha, l.have, l.want, l.fails, safeErr(st.watchErr), safeErr(st.syncErr)]);
   if (key === lastHealth && Date.now() - lastHealthAt < 5 * 60e3) return;      // unchanged: every 5 minutes
@@ -108,7 +110,7 @@ async function health(state, st = {}, sha = '') {
       if (!healthId) { const g = await gh('POST', '/gists', { description: HDESC, public: false, files: { [HFILE]: { content: rows.join('\n') } } }); healthId = g.id; healthUrl = g.html_url || ''; lastHealth = key; return; }
     }
     await gh('PATCH', '/gists/' + healthId, { files: { [HFILE]: { content: rows.join('\n') } } }); lastHealth = key;
-  } catch (e) { log('health report failed:', e.message); }
+  } catch (e) { slowDown(e); log('health report failed:', e.message); }
 }
 // counts for the health report, worked out inside the page so names never leave it
 const listStats = () => {
