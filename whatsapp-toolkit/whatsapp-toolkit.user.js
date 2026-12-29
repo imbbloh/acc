@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-28 23:55');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-29 22:10');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-listed2', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect' || k === 'imb-listed2') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       // delivery marks: the newer mark wins, but the most complete address is kept from either side
       if (k === 'wor-delivery') {
         const sc = (a) => (!a ? 0 : 1 + (/\d{6}/.test(a) ? 2 : 0) + (/#\s?\d/.test(a) ? 1 : 0));
@@ -506,7 +506,13 @@
     const m = ((b.innerText || b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).trim().match(/AI agent|Suggestions|My reply/i);
     return m ? m[0] : (findComposer() ? 'My reply' : '');
   };
+  // Only one of the toolkit's menu jobs may run at a time (AI agent switch / add to list): two open menus close each other.
   async function setMode(name) {
+    for (let t = 0; t < 40 && window.__imbMenuJob === 'list'; t++) await sleep(200);
+    window.__imbMenuJob = 'mode'; window.__imbModeAt = Date.now();
+    try { return await setModeNow(name); } finally { window.__imbMenuJob = ''; window.__imbModeAt = Date.now(); }
+  }
+  async function setModeNow(name) {
     const b = modeButton(); if (!b) return false;
     if (currentMode().toLowerCase() === name.toLowerCase()) return true;
     press(b);
@@ -1794,7 +1800,16 @@
     function lsGetQ(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }
     // which list each chat was put in. v2: forget the record from the early version (its lists were deleted),
     // so every chat gets sorted into the lists you created – done once, and the reset travels to your other devices
-    const applied = () => { const a = lsGetQ('imb-listed', {}); if (a._v === 2) return a; const f = { _v: 2 }; localStorage.setItem('imb-listed', JSON.stringify(f)); return f; };
+    // 'imb-listed2' keeps a time per chat, so the laptop and the cloud watcher add to each other's records instead of
+    // replacing them ('imb-listed' was one block for all chats: the last device to save it wiped the other's entries)
+    const records = () => {
+      const r = lsGetQ('imb-listed2', null); if (r) return r;
+      const old = lsGetQ('imb-listed', {}), n = {};
+      if (old._v === 2) for (const [c, l] of Object.entries(old)) if (c !== '_v') n[c] = { l, at: 1 };
+      localStorage.setItem('imb-listed2', JSON.stringify(n)); return n;
+    };
+    const applied = () => Object.fromEntries(Object.entries(records()).map(([c, r]) => [c, r.l]));
+    const record = (key, l) => { const r = records(); r[key] = { l, at: Date.now() }; localStorage.setItem('imb-listed2', JSON.stringify(r)); };
     const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -1820,24 +1835,25 @@
     function set(v) { localStorage.setItem('imb-lists-on', JSON.stringify(!!v)); }
     let running = false;
     async function apply(want) {
-      const menuBtn = document.querySelector('#main header [aria-label="Menu"]'); if (!menuBtn) return false;
+      const menuBtn = document.querySelector('#main header [aria-label="Menu"]'); if (!menuBtn) { why = 'no chat menu'; return false; }
       press(menuBtn);
       const add = await until(() => [...document.querySelectorAll('[role="menu"] li, [role="menu"] [role="menuitem"], [role="menu"] button, [role="application"] li')].find((e) => vis(e) && /^Add to list$/i.test((e.innerText || '').trim())), 1500);
-      if (!add) { document.body.click(); return false; }
+      if (!add) { why = '"Add to list" not in the menu'; document.body.click(); return false; }
       press(add);
       let d = await until(() => dialog() || [...document.querySelectorAll('[role="dialog"]')].find((x) => vis(x) && /Labels are now Lists/i.test(x.innerText || '')), 3000);
       if (d && /Labels are now Lists/i.test(d.innerText)) { const c = [...d.querySelectorAll('button')].find((b) => /Continue/i.test(b.innerText)); if (c) press(c); d = await until(dialog, 3000); }
-      if (!d) return false;
-      if (want && !rowFor(d, want)) return cancel(d);         // the list isn't in the window – leave it
-      d = dialog();
+      if (!d) { why = 'list window did not open'; return false; }
+      if (want && !rowFor(d, want)) { why = 'list not in the window'; return cancel(d); }         // the list isn't in the window – leave it
+      d = dialog() || d; let changed = 0;
       for (const n of NAMES) {
         const r = rowFor(d, n); if (!r) continue;
         const checked = r.getAttribute('aria-checked') === 'true';
-        if ((n === want) !== checked) { press(r); await sleep(200); }
+        if ((n === want) !== checked) { changed++; press(r); await sleep(200); }
       }
       const done = [...d.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Done');
-      if (!done || done.disabled) return cancel(d, true);
+      if (!done || done.disabled) { why = 'the tick did not register'; return cancel(d, !changed); }
       press(done);
+      why = 'list window did not close';
       return !!(await until(() => !dialog(), 3000));
     }
     function cancel(d, ok) { const c = d && [...d.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Cancel'); if (c) press(c); return !!ok; }
@@ -1845,24 +1861,32 @@
       if (!on() || running || (document.hidden && !force)) return;
       const title = ORD.openChatTitle(); if (!title) return;
       const key = ORD.chatKey(title), want = statusOf(key), have = applied()[key] || '';
-      if (want === have || (ORD.isScanning() && !force) || (fails[key] || 0) >= 2) return;
+      if (want === have || (ORD.isScanning() && !force) || waiting(key)) return;
+      if (window.__imbMenuJob || Date.now() - (window.__imbModeAt || 0) < 1500) return;      // the AI agent switch is using a menu: next round
       // the toolkit never makes lists itself – you create them once in WhatsApp; a missing one is skipped
       if (want && !(await listExists(want))) { if (!warned[want]) { warned[want] = 1; hooks.toast('To use auto-lists, create a WhatsApp list named "' + want + '" (Settings → Business tools → Lists)', true); } return; }
       // don't get in the way: not while you're typing, a menu or window is open, or right after you clicked something
       const box = document.querySelector('#main footer div[contenteditable="true"]');
       const popup = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.width < window.innerWidth * 0.9; });   // (WhatsApp keeps one page-wide "dialog" around)
-      if ((box && (box.innerText || '').trim()) || popup || (!force && Date.now() - lastUserInput < 4000)) return;
-      running = true;
+      if ((box && (box.innerText || '').trim()) || popup || (!force && Date.now() - lastUserInput < 2500)) return;
+      if (window.__imbMenuJob || ORD.openChatTitle() !== title) return;
+      running = true; window.__imbMenuJob = 'list';
       try {
         const ok = await apply(want);
-        if (!ok) fails[key] = (fails[key] || 0) + 1;     // tried twice and couldn't – leave this chat alone until the next reload
-        if (ok) { const a = applied(); if (want) a[key] = want; else delete a[key]; localStorage.setItem('imb-listed', JSON.stringify(a)); if (want) hooks.toast('🏷 Added to list "' + want + '"'); }
+        if (ok) delete fails[key];
+        else {                                           // try again later, waiting longer each time (never give up for good)
+          const f = fails[key] = { n: ((fails[key] || {}).n || 0) + 1, at: Date.now() };
+          console.log('[imbbloh lists] could not put this chat in "' + want + '" (try ' + f.n + '): ' + why);
+          if (f.n === 3) hooks.toast('Couldn\'t add this chat to "' + want + '" yet – still trying', true);
+        }
+        if (ok) { record(key, want); if (want) hooks.toast('🏷 Added to list "' + want + '"'); }
       } catch (e) { console.log('[imbbloh lists]', e); }
-      finally { running = false; }
+      finally { running = false; window.__imbMenuJob = ''; }
     }
-    let lastUserInput = 0; const fails = {}, warned = {};
+    let lastUserInput = 0, why = ''; const fails = {}, warned = {};
+    const waiting = (key) => { const f = fails[key]; return !!f && Date.now() - f.at < (f.n < 3 ? 5e3 : Math.min(f.n * 60e3, 10 * 60e3)); };
     for (const ev of ['keydown', 'mousedown']) document.addEventListener(ev, (e) => { if (e.isTrusted) lastUserInput = Date.now(); }, true);
-    setInterval(tick, 5000);
+    setInterval(tick, 2000);
     // chats whose list doesn't match their status (for the cloud watcher to fix)
     const skipped = {};
     function pending() {
@@ -1870,7 +1894,7 @@
       const a = applied(), seen = new Set(), out = [];
       for (const o of ORD.allOrders()) {
         if (seen.has(o.key)) continue; seen.add(o.key);
-        if ((fails[o.key] || 0) >= 2 || Date.now() - (skipped[o.key] || 0) < 30 * 60e3) continue;
+        if (waiting(o.key) || Date.now() - (skipped[o.key] || 0) < 10 * 60e3) continue;
         const want = statusOf(o.key);
         if (want !== (a[o.key] || '')) out.push({ key: o.key, chat: o.chat || o.phone, phone: o.phone, want });
       }
