@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Orders">
+<meta name="theme-color" content="#f2f2f7">
+<meta name="robots" content="noindex">
+<title>Orders</title>
+<style>
+  :root{--tint:#008069;--ink:#000;--mut:#6c6c70;--faint:#aeaeb2;--sep:rgba(60,60,67,.18);--bg:#f2f2f7;--cell:#fff;--fill:rgba(118,118,128,.12);--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;padding:calc(44px + var(--top)) 0 calc(72px + var(--bot))}
+  button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+  svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  /* navigation bar */
+  .nav{position:fixed;inset:0 0 auto;z-index:10;height:calc(44px + var(--top));padding:var(--top) 8px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:.5px solid transparent}
+  .nav.solid{background:rgba(249,249,251,.86);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-color:var(--sep)}
+  .nav .mid{font-weight:600;opacity:0;transition:opacity .15s;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+  .nav.solid .mid{opacity:1}
+  .nav .r{display:flex;justify-content:flex-end}
+  .nb{height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--tint)}
+  .nb svg{width:23px;height:23px}
+  .nb.back{justify-content:flex-start;gap:3px;padding-right:10px} .nb.back svg{stroke-width:2.4}
+  .spin svg{animation:sp .8s linear infinite} @keyframes sp{to{transform:rotate(360deg)}}
+  .big{padding:2px 20px 0}
+  .big h1{font-size:34px;line-height:1.2;letter-spacing:.2px;margin:0;font-weight:700}
+  .upd{font-size:13px;color:var(--mut);margin-top:2px;display:flex;align-items:center;gap:6px}
+  .upd i{width:7px;height:7px;border-radius:50%;background:#34c759} .upd.old i{background:#ff9500} .upd.old{color:#9a5b00}
+  .search{margin:10px 16px 4px;display:flex;align-items:center;gap:6px;background:var(--fill);border-radius:10px;padding:0 9px;color:var(--mut)}
+  .search svg{width:17px;height:17px;flex:none;stroke-width:2.2}
+  .search input{flex:1;min-width:0;border:0;background:none;outline:0;font:inherit;height:36px;padding:0;color:var(--ink);-webkit-appearance:none;appearance:none} .search input::placeholder{color:var(--mut)}
+  /* grouped lists */
+  main{padding:0 16px}
+  .sec{font-size:13px;color:var(--mut);margin:18px 16px 7px;display:flex;justify-content:space-between}
+  .grp{background:var(--cell);border-radius:12px;overflow:hidden}
+  .pill{flex:none;font-size:12px;font-weight:600;line-height:20px;border-radius:6px;padding:0 7px;white-space:nowrap}
+  .s-open{background:#e9e9ee;color:#55555a}.s-ready,.s-collect{background:#dceaff;color:#0a4fb0}.s-delivery{background:#ece4ff;color:#5b21b6}.s-shipped,.s-done{background:#e9e9ee;color:#55555a}
+  .s-bal{background:#fff0d1;color:#8a4b00}.s-paid{background:#dcf6e3;color:#14692f}
+  /* order cell */
+  .ord{background:var(--cell);border-radius:12px;margin-bottom:12px;cursor:pointer;transition:background .1s} .ord:active{background:#e5e5ea}
+  .ord .hd{display:flex;align-items:center;gap:6px;padding:13px 16px 0} .ord .hd b{flex:1;min-width:0;font-weight:600;font-size:18px}
+  .its{padding:6px 16px 0} .it{display:flex;gap:10px;padding:2px 0} .it .q{flex:none;min-width:24px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .inf{display:flex;gap:8px;padding:7px 16px 0;font-size:15px;color:#3c3c43} .inf svg{width:18px;height:18px;flex:none;margin-top:1px}
+  .inf.a svg{color:#7c3aed}.inf.w{font-weight:600;color:#0a4fb0}
+  .ft{display:flex;align-items:center;gap:10px;margin:11px 0 0 16px;padding:8px 12px 8px 0;border-top:.5px solid var(--sep);font-size:13px;color:var(--mut)} .ft span{flex:1}
+  .wa{flex:none;display:inline-flex;align-items:center;min-height:32px;background:#dff3ee;color:#006b57;font-weight:600;font-size:14px;text-decoration:none;border-radius:16px;padding:0 13px} .wa:active{opacity:.5}
+  /* item cells */
+  .row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:9px 14px 9px 0;margin-left:16px;width:calc(100% - 16px)}
+  .cell+.cell>.row,.sub+.sub .row{border-top:.5px solid var(--sep)}
+  .cell>.row{min-height:58px} .cell .nm{flex:1;min-width:0;font-weight:500} .cell .nm small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+  .cell .ct{color:var(--mut);font-variant-numeric:tabular-nums} .chev{flex:none;color:var(--faint);width:14px;height:14px;stroke-width:2.6;transition:transform .2s} .ex .chev{transform:rotate(90deg)}
+  .subs{background:#f7f7fa;border-top:.5px solid var(--sep);padding-left:16px} .sub{cursor:pointer} .sub:active{background:#e5e5ea} .sub .nm{flex:1;font-size:16px;font-weight:400} .sub .nm em{font-style:normal;color:var(--mut)}
+  /* one order */
+  .one .tags{display:flex;gap:6px;margin:6px 20px 0}
+  .cp .lb{flex:none;width:96px;color:var(--mut);font-size:15px} .cp .vl{flex:1;min-width:0;overflow-wrap:anywhere}
+  .cp svg{width:18px;height:18px;color:var(--tint);flex:none} .cp:active,.cp.ok{background:#e9f5f1} .cp{display:block;width:100%} .cp+.cp .row{border-top:.5px solid var(--sep)}
+  .big1{font-size:19px;font-weight:500}
+  .push{animation:pu .28s cubic-bezier(.2,.8,.2,1)} @keyframes pu{from{transform:translateX(60px);opacity:0}}
+  /* tab bar */
+  .tab{position:fixed;inset:auto 0 0;z-index:10;display:flex;padding:0 2px var(--bot);background:rgba(249,249,251,.88);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep)}
+  .tab button{flex:1;height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:500;color:#77777c;position:relative} .tab button svg{width:25px;height:25px;stroke-width:1.7}
+  .tab .on{color:var(--tint)} .tab .bd{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;padding:0 4px;color:#fff;font-size:11px;font-weight:600;line-height:17px;text-align:center;background:#6d28d9} .tab .b-collect{background:#0a62d6}
+  .note{background:#fff4dc;color:#7a4300;border-radius:12px;margin:10px 16px 0;padding:11px 14px;font-size:14px}
+  .qr{background:var(--cell);border-radius:12px;margin:12px 16px 0;padding:16px;text-align:center} .qr img{width:230px;height:230px;image-rendering:pixelated} .qr ol{text-align:left;font-size:15px;padding-left:22px} .qr small{color:var(--mut)}
+  .empty{text-align:center;color:var(--mut);padding:70px 24px} .empty svg{width:46px;height:46px;margin:0 auto 10px;color:var(--faint);stroke-width:1.3}
+  /* settings sheet */
+  .dim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.32);display:flex;align-items:flex-end}
+  .sheet{width:100%;background:var(--bg);border-radius:14px 14px 0 0;padding:0 0 calc(24px + var(--bot));animation:up .28s cubic-bezier(.2,.8,.2,1)} @keyframes up{from{transform:translateY(100%)}}
+  .sheet .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:54px;padding:0 8px} .sheet .bar b{font-weight:600} .sheet .bar .nb:last-child{justify-self:end;font-weight:600;padding:0 8px} .sheet .bar .nb:first-child{justify-self:start;padding:0 8px}
+  .sheet .grp{margin:6px 16px} .sheet input{width:100%;border:0;outline:0;background:none;font:inherit;height:46px;padding:0 16px} .sheet p{font-size:13px;color:var(--mut);margin:7px 32px 0} .sheet .err{color:#c4261d}
+  .toast{position:fixed;left:50%;bottom:calc(66px + var(--bot));transform:translateX(-50%);background:rgba(40,40,42,.94);color:#fff;font-size:14px;padding:9px 16px;border-radius:20px;z-index:30;max-width:88%;text-align:center}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+  @media (min-width:700px){.big,main,.search,.note,.qr{max-width:640px;margin-left:auto;margin-right:auto}}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="nav" id="nav"></div>
+<div class="big" id="big"><h1 id="ttl"></h1><div class="upd" id="upd"></div></div>
+<label class="search" id="sb"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5"/></svg><input id="q" type="search" placeholder="Buyer, item or number" autocomplete="off" aria-label="Search orders"></label>
+<div id="wt"></div><div id="qr"></div>
+<main id="out"></main>
+<nav class="tab" id="tabs"></nav>
+<script>
+(() => {
+  const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json', WFILE = 'watcher-status.json';
+  let watcher = null;
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
+  const LABEL = { open: 'Open', ready: 'Ready', collect: 'Collection', delivery: 'Delivery', shipped: 'Shipped', done: 'Completed' };
+  const money = (n) => '$' + (Math.round(n * 100) / 100).toString();
+  const day = (t) => t ? new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '';
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+  let data = null, st = { t: 'open', auto: true, q: '', focus: '', exp: new Set() };
+  try { data = JSON.parse(ls.get('ord-cache') || 'null'); } catch {}
+
+  async function gh(path, token) {
+    const r = await fetch('https://api.github.com' + path, { headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (r.status === 401) throw new Error('The token is wrong or expired.');
+    if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
+    return r.json();
+  }
+  async function load() {
+    const token = ls.get('ord-token'); if (!token) return render();
+    $('#ref').classList.add('spin');
+    try {
+      let id = ls.get('ord-gist');
+      if (!id) {
+        for (let p = 1; p <= 5 && !id; p++) {
+          const list = await gh('/gists?per_page=100&page=' + p, token); if (!list.length) break;
+          const g = list.find((x) => x.description === DESC && x.files && x.files[FILE]); if (g) id = g.id;
+        }
+        if (!id) throw new Error('No toolkit sync found for this token. Turn on sync in the toolkit on a laptop first.');
+        ls.set('ord-gist', id);
+      }
+      const g = await gh('/gists/' + id, token);
+      try { const wf = g.files[WFILE]; watcher = wf ? JSON.parse(wf.content) : null; } catch { watcher = null; }
+      const f = g.files[FILE]; let text = f.content;
+      if (f.truncated) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text();
+      const snap = JSON.parse((JSON.parse(text).keys['wor-snapshot'] || {}).v || 'null');
+      if (!snap && watcher) { data = { at: watcher.at, orders: [] }; render(); return; }
+      if (!snap) throw new Error('No orders yet – open WhatsApp Web with the latest toolkit on a laptop (sync on) and wait a minute.');
+      data = snap; ls.set('ord-cache', JSON.stringify(snap)); render();
+    } catch (e) {
+      if (/No toolkit sync|token is wrong/.test(e.message)) ls.del('ord-gist');
+      render(e.message);
+    } finally { $('#ref').classList.remove('spin'); }
+  }
+  const waLink = (o) => { let d = String(o.p || o.c || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (d.length === 8) d = '65' + d; return 'https://wa.me/' + d; };
+  const matches = (o) => !st.q || (o.n + ' ' + o.c + ' ' + o.p + ' ' + (o.a || '') + ' ' + o.i.map((x) => x[0]).join(' ')).toLowerCase().includes(st.q);
+  const mergeItems = (list) => { const m = new Map(); for (const [n, q] of list) m.set(n, (m.get(n) || 0) + (+q || 1)); return [...m.entries()]; };
+  function fallbackCopy(v) { const t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, v.length); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok; }
+  function toast(m) { let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } t.textContent = m; clearTimeout(t._h); t._h = setTimeout(() => t.remove(), 1600); }
+  const svg = (p, c) => '<svg viewBox="0 0 24 24" aria-hidden="true"' + (c ? ' class="' + c + '"' : '') + '>' + p + '</svg>';
+  const I = {
+    open: '<rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M8 9.5h8M8 14.5h5"/>', items: '<path d="M12 3.5l8 4.2v8.6l-8 4.2-8-4.2V7.7zM4 7.7l8 4.3 8-4.3M12 12v8.5"/>',
+    delivery: '<path d="M2.5 6h11.5v10.5H2.5zM14 10h4l3.5 3.3v3.2H14z"/><circle cx="7" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/>', collect: '<path d="M5 8.5h14l1 11.5H4zM8.5 8.5V7a3.5 3.5 0 0 1 7 0v1.5"/>',
+    done: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.4"/>', chev: '<path d="M9 5l7 7-7 7"/>', back: '<path d="M15 4l-8 8 8 8"/>', ref: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.8 3.5v4.3h-4.3"/>',
+    set: '<path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.2" cy="7" r="2.3"/><circle cx="8.8" cy="17" r="2.3"/>', pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+    cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>', copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.500A2.5 2.5 0 0 0 4 6.500V13a2.500 2.500 0 0 0 2.500 2.500h2"/>',
+  };
+  const TITLE = { open: 'All Orders', items: 'By Item', delivery: 'Delivery', collect: 'Collection', done: 'Completed' };
+  const pill = (o) => o.s === 'open' && !o.d ? '' : '<span class="pill s-' + o.s + '">' + LABEL[o.s] + (o.s === 'shipped' && o.v ? ' · ' + esc(o.v) : '') + '</span>';
+  const bal = (o) => o.d ? '' : o.b > 0 ? '<span class="pill s-bal">Bal ' + money(o.b) + '</span>' : '<span class="pill s-paid">Paid</span>';
+  const its = (o, big) => mergeItems(o.i).map(([n, q]) => '<div class="it' + (big ? ' big1' : '') + '"><span class="q">' + q + '×</span><span>' + esc(n) + '</span></div>').join('');
+  const meta = (o) => esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'Ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'Shipped ' : 'Completed ') + day(o.d) : ''].filter(Boolean).join(' · '));
+  const waBtn = (o) => { const h = waLink(o); return h ? '<a class="wa" href="' + h + '">WhatsApp</a>' : ''; };
+  const foot = (o) => '<div class="ft"><span>' + meta(o) + '</span>' + waBtn(o) + '</div>';
+  const cell = (o) => '<div class="ord" data-k="' + esc(o.k) + '"><div class="hd"><b>' + esc(o.n) + '</b>' + pill(o) + bal(o) + '</div><div class="its">' + its(o) + '</div>' +
+    (o.w && !o.d ? '<div class="inf w">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div>' : '') + (o.a ? '<div class="inf a">' + svg(I.pin) + '<span>' + esc(o.a) + '</span></div>' : '') + foot(o) + '</div>';
+  function detail(o) {
+    const a = o.a || '', pc = (a.match(/(?<![\d-])(\d{6})(?![\d-])/) || [])[1] || '', unit = ((a.match(/#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i) || [])[0] || '').replace(/\s+/g, '');
+    const ph = String(o.p || o.c || '').replace(/\D/g, '').replace(/^65(?=\d{8}$)/, '');
+    const f = [['Name', o.n], ['Postal code', pc], ['Unit', unit], ['Phone', ph.length === 8 ? ph : ''], ['Address', a]].filter((r) => r[1]);
+    return '<div class="sec">Items</div><div class="grp its" style="padding:10px 16px">' + its(o, true) + '</div>' +
+      (o.w && !o.d ? '<div class="sec">Collection</div><div class="grp"><div class="inf w" style="padding:12px 16px;font-size:17px">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div></div>' : '') +
+      '<div class="sec"><span>' + (a ? 'Waybill' : 'Details') + '</span><span>Tap to copy</span></div><div class="grp">' + f.map(([l, v]) => '<button class="cp" data-copy="' + esc(v) + '"><span class="row"><span class="lb">' + l + '</span><span class="vl">' + esc(v) + '</span>' + svg(I.copy) + '</span></button>').join('') + '</div>' +
+      '<div class="sec">Contact</div><div class="grp"><div class="ft" style="margin-top:0;border:0;font-size:15px">' + '<span>' + meta(o).replace(' · ', '<br>') + '</span>' + waBtn(o) + '</div></div>';
+  }
+  function status(err) {
+    const w = watcher, on = w && w.state === 'online' && Date.now() - w.at < 15 * 60e3, fresh = Math.max(data.at || 0, on ? w.scanAt || 0 : 0), old = Date.now() - fresh > 3 * 3600e3 || err;
+    $('#upd').className = 'upd' + (old ? ' old' : '');
+    $('#upd').innerHTML = '<i></i>' + (on && w.scanProg ? 'Checking chats ' + esc(w.scanProg) : 'Updated ' + ago(fresh)) + (err ? ' · couldn’t refresh' : '');
+    let note = '', qr = '';
+    if (w && w.state === 'link' && w.qr && Date.now() - w.at < 5 * 60e3) qr = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small>Code from ' + Math.max(0, Math.round((Date.now() - w.at) / 1000)) + ' s ago. It changes every ~20 s.</small></div>';
+    else if (w && Date.now() - w.at > 15 * 60e3) note = 'Cloud watcher offline since ' + ago(w.at) + '. New orders won’t appear until it’s back.';
+    else if (w && (w.watchErr || w.syncErr)) note = 'Cloud watcher problem: ' + (w.watchErr || w.syncErr);
+    else if (w && w.state !== 'online') note = 'Cloud watcher is starting…';
+    $('#wt').innerHTML = note ? '<div class="note">' + esc(note) + '</div>' : ''; $('#qr').innerHTML = qr;
+  }
+  function render(err) {
+    const f = data && st.focus && data.orders.find((o) => o.k === st.focus); if (!f) st.focus = '';
+    const all = data ? data.orders : [], open = all.filter((o) => !o.d), done = all.filter((o) => o.d);
+    const nDl = open.filter((o) => o.s === 'delivery').length, nCo = open.filter((o) => o.s === 'collect').length;
+    if (st.auto) st.t = nDl ? 'delivery' : nCo ? 'collect' : 'open';
+    if (st.t === 'collect' && !nCo) st.t = 'open';
+    const spin = $('#ref') && $('#ref').classList.contains('spin') ? ' spin' : '';
+    $('#nav').innerHTML = (f ? '<button class="nb back" data-back>' + svg(I.back) + TITLE[st.t] + '</button>' : '<span></span>') + '<span class="mid">' + (f ? esc(f.n) : TITLE[st.t]) + '</span><span class="r"><button class="nb' + spin + '" id="ref" aria-label="Refresh">' + svg(I.ref) + '</button>' + (f ? '' : '<button class="nb" id="menu" aria-label="Settings">' + svg(I.set) + '</button>') + '</span>';
+    $('#ttl').textContent = f ? f.n : TITLE[st.t]; $('#sb').style.display = f || !data ? 'none' : '';
+    $('#tabs').innerHTML = [['open', 'Orders'], ['items', 'Items'], ['delivery', 'Delivery', nDl], nCo ? ['collect', 'Collection', nCo] : null, ['done', 'Completed']].filter(Boolean).map(([k, l, n]) => '<button data-t="' + k + '" class="' + (st.t === k ? 'on' : '') + '"' + (st.t === k ? ' aria-current="page"' : '') + '>' + svg(I[k]) + l + (n ? '<span class="bd b-' + k + '">' + n + '</span>' : '') + '</button>').join('');
+    if (!data) { const t = ls.get('ord-token'); $('#out').innerHTML = '<div class="empty">' + svg(I.items) + (t ? err ? esc(err) : 'Loading…' : 'Connect to your toolkit to see your orders.') + '</div>'; if (!t) sheet(); return; }
+    status(err);
+    if (f) { $('#upd').innerHTML = pill(f) + bal(f); $('#wt').innerHTML = ''; $('#out').innerHTML = detail(f); return; }
+    const od = (o) => o.t || Infinity; let html = '';
+    if (st.t === 'items') {
+      const by = new Map();
+      for (const o of open) for (const [n, q] of o.i) {
+        if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue;
+        if (!by.has(n)) by.set(n, new Map());
+        const m = by.get(n), c = m.get(o.k); m.set(o.k, [o, (c ? c[1] : 0) + (+q || 1)]);
+      }
+      const g = [...by.entries()].map(([n, m]) => { const r = [...m.values()].sort((a, b) => od(a[0]) - od(b[0])); return [n, r, r.reduce((x, y) => x + y[1], 0), od(r[0][0])]; }).sort((a, b) => a[3] - b[3] || b[2] - a[2]);
+      if (g.length) html = '<div class="sec"><span>' + g.length + (g.length === 1 ? ' item' : ' items') + '</span><span>' + g.reduce((x, y) => x + y[2], 0) + ' pcs to pack</span></div><div class="grp">' + g.map(([n, r, sum]) => {
+        const ex = st.exp.has(n) || !!st.q;
+        return '<div class="cell' + (ex ? ' ex' : '') + '"><button class="row" data-ex="' + esc(n) + '" aria-expanded="' + ex + '"><span class="nm">' + esc(n) + '<small>' + r.length + (r.length === 1 ? ' buyer' : ' buyers') + '</small></span><span class="ct">' + sum + '</span>' + svg(I.chev, 'chev') + '</button>' +
+          (ex ? '<div class="subs">' + r.map(([o, q]) => '<div class="sub" data-k="' + esc(o.k) + '"><div class="row"><span class="nm">' + esc(o.n) + (q > 1 ? ' <em>×' + q + '</em>' : '') + '</span>' + pill(o) + bal(o) + '</div></div>').join('') + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+    } else {
+      const list = (st.t === 'done' ? done.sort((a, b) => b.d - a.d) : open.filter((o) => st.t === 'open' || o.s === st.t).sort((a, b) => od(a) - od(b))).filter(matches), due = list.reduce((x, o) => x + (o.d ? 0 : +o.b || 0), 0);
+      if (list.length) html = '<div class="sec"><span>' + (st.t === 'done' ? 'Last 14 days' : list.length + (list.length === 1 ? ' order' : ' orders')) + '</span><span>' + (due ? money(due) + ' due' : '') + '</span></div>' + list.map(cell).join('');
+    }
+    $('#out').innerHTML = html || '<div class="empty">' + svg(I[st.t]) + (st.q ? 'No matches for “' + esc(st.q) + '”' : { done: 'No completed orders in the last 14 days', delivery: 'No orders waiting for delivery', items: 'Nothing to pack' }[st.t] || 'No open orders') + '</div>';
+  }
+  function sheet() {
+    if ($('.dim')) return;
+    const d = document.createElement('div'); d.className = 'dim';
+    d.innerHTML = '<div class="sheet" role="dialog" aria-label="Settings"><div class="bar"><button class="nb" data-x>Cancel</button><b>Sync token</b><button class="nb" data-ok>Save</button></div><div class="grp"><input id="tok" type="password" placeholder="Paste token (ghp_…)" autocomplete="off" aria-label="Sync token"></div><p>Use the same GitHub token as the toolkit’s sync. It stays on this device.</p></div>';
+    d.onclick = (e) => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); else if (e.target.closest('[data-ok]')) { const v = $('#tok').value.trim(); if (!v) return; ls.set('ord-token', v); ls.del('ord-gist'); d.remove(); render(); load(); } };
+    document.body.appendChild(d);
+  }
+  const unfocus = () => { if (st.focus) { st.focus = ''; render(); window.scrollTo(0, st.y || 0); } };
+  const solid = () => $('#nav').classList.toggle('solid', window.scrollY > 38);
+  document.addEventListener('scroll', solid, { passive: true });
+  $('#nav').onclick = (e) => { if (e.target.closest('#ref')) load(); else if (e.target.closest('#menu')) sheet(); else if (e.target.closest('[data-back]')) history.state && history.state.focus ? history.back() : unfocus(); };
+  $('#out').onclick = (e) => {
+    const cp = e.target.closest('[data-copy]');
+    if (cp) { const v = cp.dataset.copy, ok = () => { cp.classList.add('ok'); toast('Copied ' + v); setTimeout(() => cp.classList.remove('ok'), 900); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(ok, () => fallbackCopy(v) && ok()); else if (fallbackCopy(v)) ok(); return; }
+    if (e.target.closest('.wa')) return;
+    const x = e.target.closest('[data-ex]'); if (x) { const n = x.dataset.ex; st.exp.has(n) ? st.exp.delete(n) : st.exp.add(n); render(); return; }
+    const c = e.target.closest('[data-k]'); if (!c) return;
+    st.auto = false; st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
+    for (const el of [$('#out'), $('#big')]) { el.classList.add('push'); setTimeout(() => el.classList.remove('push'), 320); }
+  };
+  window.addEventListener('popstate', unfocus);
+  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.auto = false; st.t = b.dataset.t; const t = $('.toast'); if (t) t.remove(); render(); window.scrollTo(0, 0); };
+  $('#q').oninput = (e) => { st.auto = false; st.q = e.target.value.trim().toLowerCase(); render(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  setInterval(() => { if (!document.hidden) load(); }, 60e3);
+  setInterval(() => { if (!document.hidden && watcher && watcher.state === 'link') load(); }, 4000);
+  render(); load();
+})();
+</script>
+</body>
+</html>
