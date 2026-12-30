@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nintendo Account Register Autofill
 // @namespace    https://accounts.nintendo.com/
-// @version      6.6.0
+// @version      6.6.1
 // @description  Fills the Nintendo Account registration form. Preset + randomly generated values, Gmail OTP auto-fill, on-disk log, and Google Sheets cloud sync. Controls live in the Tampermonkey menu (no on-page panel).
 // @author       you
 // @downloadURL  https://imbbloh.github.io/acc/nintendo-autofill.user.js
@@ -529,15 +529,21 @@
   }
 
   // Email-preference page: keep "Don't receive" selected (the default).
+  // Returns true only once that option is confirmed selected.
   function selectDontReceive() {
-    const radios = [...document.querySelectorAll('input[type="radio"]')];
-    for (const r of radios) {
-      const lbl = ((r.labels && r.labels[0] ? r.labels[0].innerText : '') + ' ' +
-        (r.closest('label') ? r.closest('label').innerText : '') + ' ' +
-        (r.parentElement ? r.parentElement.innerText : '')).toLowerCase();
-      if (/don'?t\s*receive|do not receive|受け取らない/.test(lbl)) { if (!r.checked) r.click(); return true; }
-    }
-    return false;
+    const labelOf = (r) => {
+      const l = (r.labels && r.labels[0]) || r.closest('label');
+      if (l && (l.textContent || '').trim()) return l.textContent;
+      // No label: climb while the wrapper still holds just this one radio.
+      let el = r;
+      while (el.parentElement && el.parentElement.querySelectorAll('input[type="radio"]').length === 1) el = el.parentElement;
+      return el.textContent || '';
+    };
+    const r = [...document.querySelectorAll('input[type="radio"]')]
+      .find((x) => /don['\u2018\u2019\u02BC]?t\s*receive|do not receive|受け取らない/i.test(labelOf(x)));
+    if (!r) return false;
+    if (!r.checked) r.click();
+    return r.checked;
   }
 
   // Watches each page after submit and performs the automatic steps.
@@ -588,13 +594,17 @@
       if (/\/register\/pincode/i.test(path) && !f.otp) { f.otp = true; watchPincode(); }
 
       // Email Preference page -> keep "Don't receive" + click "Confirm & Register"
-      if (/email\s*preference/i.test(bt)) {
+      // (shown for some countries, e.g. Brazil; written "E-mail" or "Email").
+      if (/e-?mail\s*preference/i.test(bt)) {
         const regBtn = findClickable(/confirm.*register/i, { attr: true });
         if (regBtn && !f.pref) {
           f.pref = true;
-          selectDontReceive();
-          setTimeout(() => regBtn.click(), 200);
-          toast('Confirming registration…');
+          if (selectDontReceive()) {
+            setTimeout(() => regBtn.click(), 200);
+            toast('Confirming registration…');
+          } else {
+            toast('Could not select "Don\'t receive" — please finish this page yourself');
+          }
         }
         return;
       }
