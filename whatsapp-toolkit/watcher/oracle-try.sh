@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # On the Google server, as root.   Step 1: oracle-try.sh key      makes the keys here and publishes only the PUBLIC half for step 2 (oracle-bot.sh)
-#                                  Step 3: oracle-try.sh start <tenancy id> <user id>      starts trying every 3 minutes
+#                                  Step 3: oracle-try.sh start <tenancy id> <user id>      starts trying every 2 minutes
 #                                  oracle-try.sh remove      stops it and deletes the keys
 set -euo pipefail
 D=/var/lib/oracle-try; A=/opt/oracle-try; SRC="${SRC:-https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/watcher}"
@@ -43,10 +43,10 @@ NoNewPrivileges=true
 U1
   cat > /etc/systemd/system/oracle-try.timer <<U2
 [Unit]
-Description=Try for the free Oracle server every 3 minutes
+Description=Try for the free Oracle server every 2 minutes
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=3min
+OnUnitActiveSec=2min
 [Install]
 WantedBy=timers.target
 U2
