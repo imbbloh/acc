@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nintendo Account Register Autofill
 // @namespace    https://accounts.nintendo.com/
-// @version      6.5.1
+// @version      6.6.0
 // @description  Fills the Nintendo Account registration form. Preset + randomly generated values, Gmail OTP auto-fill, on-disk log, and Google Sheets cloud sync. Controls live in the Tampermonkey menu (no on-page panel).
 // @author       you
 // @downloadURL  https://imbbloh.github.io/acc/nintendo-autofill.user.js
@@ -459,7 +459,7 @@
     // so we only use a genuinely new code (ignoring any older Nintendo email).
     const baseline = getOtpBaseline();   // DOM-bridge fallback baseline (code)
     const baseId = getOtpBaseId();       // Atom-feed baseline (message id)
-    let done = false, tries = 0, verifying = false, feedBusy = false;
+    let done = false, tries = 0, verifying = false, feedBusy = false, warnedInbox = false;
     if (autoOtp) toast('Waiting for OTP email…');
     setAwaitingOtp(true);
 
@@ -490,7 +490,12 @@
         const useFrom = (entries, srcName) => {
           if (!entries || !entries.length || verifying || done) return false;
           let hit = wantNick ? entries.find((e) => e.nickname && e.nickname.toLowerCase() === wantNick && !otpConsumed(e.code)) : null;
-          if (!hit) hit = entries.find((e) => e.id && e.id !== baseId && !otpConsumed(e.code));
+          // No nickname to go on: accept only mail NEWER than the pre-submit
+          // snapshot (feed is newest-first), never another account's code.
+          if (!hit && baseId) {
+            const cut = entries.findIndex((e) => e.id === baseId);
+            hit = (cut > 0 ? entries.slice(0, cut) : []).find((e) => (!wantNick || !e.nickname) && !otpConsumed(e.code));
+          }
           if (hit) { useCode(hit.code, srcName); return true; }
           return false;
         };
@@ -504,6 +509,7 @@
             console.log('[NA autofill] OTP wait: direct-feed=' + (entries ? entries.length : 'null') +
                         ' bridge=' + ((getFeedBridge() || []).length) + ' wantNick=' + wantNick);
             useFrom(entries, 'feed');
+            if (inboxProblem && !warnedInbox) { warnedInbox = true; toast(inboxProblem); console.warn('[NA autofill] ' + inboxProblem); }
           });
         }
         // (c) legacy Gmail-tab DOM bridge
@@ -834,39 +840,72 @@
    * is the newest Nintendo message id at SUBMIT time, so the next Nintendo
    * message (different id) is unambiguously this account's code.
    */
-  const GMAIL_FEED_URL = 'https://mail.google.com/mail/feed/atom';
+  // Several Google accounts can be signed in at once (/mail/u/0, /u/1, ...). The
+  // un-numbered feed only ever opens the default one, so find the inbox that
+  // matches the base email in Settings and remember its number.
+  const GMAIL_IDX_KEY = 'na_gmail_idx';
+  const GMAIL_MAX_ACCOUNTS = 6;
+  const gmailFeedUrl = (n) => 'https://mail.google.com/mail/u/' + n + '/feed/atom';
+  // Gmail ignores dots and anything after "+", so compare without them.
+  function normGmail(e) {
+    const m = String(e || '').toLowerCase().match(/([^\s@]+)@([^\s@]+)/);
+    return m ? m[1].split('+')[0].replace(/\./g, '') + '@' + m[2] : '';
+  }
+  let inboxProblem = '';   // shown on the code page when no signed-in inbox matches
   const OTP_BASEID_KEY = 'na_otp_baseid';
   function getOtpBaseId() { try { if (hasGM(GM_getValue)) return GM_getValue(OTP_BASEID_KEY, null); } catch (e) {} return null; }
   function setOtpBaseId(id) { try { if (hasGM(GM_setValue)) GM_setValue(OTP_BASEID_KEY, id || null); } catch (e) {} }
 
+  // Plain-text parsing: Gmail's page policy can block DOMParser in its own tab.
+  function parseFeed(text) {
+    const dec = (v) => v.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+                        .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    const tag = (src, t) => { const m = src.match(new RegExp('<' + t + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + t + '>')); return m ? dec(m[1]) : ''; };
+    if (!/<feed[\s>]/.test(text)) return null;   // sign-in page or error, not a feed
+    const out = [];
+    for (const e of (text.match(/<entry>[\s\S]*?<\/entry>/g) || [])) {
+      const title = tag(e, 'title'), summary = tag(e, 'summary');
+      const isNintendo = /no-?reply@accounts\.nintendo\.com/i.test(tag(e, 'email')) ||
+                         /Nintendo Account:\s*E-?mail address verification/i.test(title);
+      if (!isNintendo) continue;
+      const m = title.match(/\[(\d{4})\]/) || summary.match(/Verification code:\s*(\d{4})/i) || summary.match(/\[(\d{4})\]/);
+      if (!m) continue;
+      out.push({ code: m[1], id: tag(e, 'id'), nickname: (summary.match(/Nickname:\s*([^\s<]+)/i) || [])[1] || '' });
+    }
+    return { inbox: normGmail(tag(text.split('<entry>')[0], 'title')), entries: out };
+  }
+
   function fetchFeedEntries(cb) {
     if (!canXhr()) { cb && cb(null); return; }
-    try {
-      GM_xmlhttpRequest({
-        method: 'GET', url: GMAIL_FEED_URL, timeout: 15000,
-        onload: (res) => {
-          try {
-            const xml = new DOMParser().parseFromString(res.responseText || '', 'text/xml');
-            const entries = [...xml.getElementsByTagName('entry')];
-            const out = [];
-            for (const e of entries) {
-              const g = (t) => { const n = e.getElementsByTagName(t)[0]; return n ? (n.textContent || '') : ''; };
-              const title = g('title'), summary = g('summary'), author = g('email'), id = g('id');
-              const isNintendo = /no-?reply@accounts\.nintendo\.com/i.test(author) ||
-                                 /Nintendo Account:\s*Email address verification/i.test(title);
-              if (!isNintendo) continue;
-              const m = title.match(/\[(\d{4})\]/) || summary.match(/Verification code:\s*(\d{4})/i) || summary.match(/\[(\d{4})\]/);
-              if (!m) continue;
-              const nn = (summary.match(/Nickname:\s*([^\s<]+)/i) || [])[1] || '';
-              out.push({ code: m[1], id: id, nickname: nn });
-            }
-            cb && cb(out);
-          } catch (err) { cb && cb(null); }
-        },
-        onerror: () => cb && cb(null),
-        ontimeout: () => cb && cb(null),
-      });
-    } catch (e) { cb && cb(null); }
+    const want = normGmail(getSettings().email || CONFIG.email);
+    let cached = 0;
+    try { if (hasGM(GM_getValue)) cached = +GM_getValue(GMAIL_IDX_KEY, 0) || 0; } catch (e) {}
+    // Remembered account first, then the others.
+    const order = [cached];
+    for (let n = 0; n < GMAIL_MAX_ACCOUNTS; n++) if (n !== cached) order.push(n);
+    let gotFeed = false;
+    const next = () => {
+      if (!order.length) {
+        if (gotFeed) inboxProblem = want + ' is not signed in to Gmail in this browser';
+        cb && cb(null); return;
+      }
+      const n = order.shift();
+      const step = (res) => {
+        const f = res ? parseFeed(res.responseText || '') : null;
+        if (f) gotFeed = true;
+        if (f && f.inbox === want) {
+          inboxProblem = '';
+          if (n !== cached) { try { if (hasGM(GM_setValue)) GM_setValue(GMAIL_IDX_KEY, n); } catch (e) {} }
+          cb && cb(f.entries); return;
+        }
+        next();
+      };
+      try {
+        GM_xmlhttpRequest({ method: 'GET', url: gmailFeedUrl(n), timeout: 15000,
+          onload: step, onerror: () => step(null), ontimeout: () => step(null) });
+      } catch (e) { step(null); }
+    };
+    next();
   }
 
   // Snapshot the inbox state just before submitting, then run cb (which submits).
