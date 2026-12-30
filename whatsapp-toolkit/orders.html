@@ -109,6 +109,13 @@
     if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
     return r.json();
   }
+  // "Show QR code": leaves a note for the watcher, which then uploads fresh codes for 5 minutes
+  let askAt = 0;
+  async function askQr() {
+    askAt = Date.now(); render();
+    try { const r = await fetch('https://api.github.com/gists/' + ls.get('ord-gist'), { method: 'PATCH', headers: { Authorization: 'token ' + ls.get('ord-token'), Accept: 'application/vnd.github+json' }, body: JSON.stringify({ files: { 'qr-request.json': { content: JSON.stringify({ at: askAt }) } } }) }); if (!r.ok) throw 0; }
+    catch { askAt = 0; render(); toast('Couldn’t ask for the code. Try again.'); }
+  }
   async function load() {
     const token = ls.get('ord-token'); if (!token) return render();
     $('#ref').classList.add('spin');
@@ -176,6 +183,8 @@
     $('#upd').className = 'upd' + (old ? ' old' : '');
     $('#upd').innerHTML = '<i></i>' + (on && w.scanProg ? 'Checking chats ' + esc(w.scanProg) : 'Updated ' + ago(fresh)) + (err ? ' · couldn’t refresh' : '');
     let note = '', qr = '';
+    const asking = Date.now() - askAt < 5 * 60e3;
+    if (w && w.state === 'link' && !(w.qr && Date.now() - w.at < 90e3)) qr = '<div class="qr"><b>The cloud watcher needs linking</b><p>' + (asking ? 'Getting a fresh QR code… this can take up to a minute.' : 'Open this page on a laptop, then scan the code with your phone.') + '</p>' + (asking ? '' : '<button class="wa" data-qr>Show QR code</button>') + '</div>'; else
     if (w && w.state === 'link' && w.qr && Date.now() - w.at < 5 * 60e3) qr = '<div class="qr"><b>Link the cloud watcher</b><br><img alt="QR code" src="' + esc(w.qr) + '"><ol><li>Open this page on a laptop</li><li>On your phone: WhatsApp → Settings → Linked devices → Link a device</li><li>Scan this code</li></ol><small>Code from ' + Math.max(0, Math.round((Date.now() - w.at) / 1000)) + ' s ago. It changes every ~20 s.</small></div>';
     else if (w && Date.now() - w.at > 15 * 60e3) note = 'Cloud watcher offline since ' + ago(w.at) + '. New orders won’t appear until it’s back.';
     else if (w && (w.watchErr || w.syncErr)) note = 'Cloud watcher problem: ' + (w.watchErr || w.syncErr);
@@ -252,6 +261,7 @@
     st.auto = false; st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
     for (const el of [$('#out'), $('#big')]) { el.classList.add('push'); setTimeout(() => el.classList.remove('push'), 320); }
   };
+  $('#qr').onclick = (e) => { if (e.target.closest('[data-qr]')) askQr(); };
   window.addEventListener('popstate', unfocus);
   $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.auto = false; st.t = b.dataset.t; const t = $('.toast'); if (t) t.remove(); render(); window.scrollTo(0, 0); };
   $('#q').oninput = (e) => { st.auto = false; st.q = e.target.value.trim().toLowerCase(); render(); };

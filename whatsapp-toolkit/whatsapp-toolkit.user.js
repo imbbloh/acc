@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 13:35');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 22:45');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -1070,6 +1070,7 @@
   // Archived chats, read quietly from WhatsApp Web's own saved data in this browser (no scrolling): each chat there has an
   // "archive" flag, and the contact list maps WhatsApp's internal chat ids to phone numbers. Read-only.
   function idbAll(db, store) { return new Promise((res, rej) => { const q = db.transaction(store, 'readonly').objectStore(store).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); }
+  let archOk = false;      // archived chats were read since this page opened
   async function readArchivesQuiet() {
     let db;
     try {
@@ -1094,7 +1095,7 @@
         if (!state[k] && arch[k]) { delete arch[k]; changed = true; }
       }
       if (changed) lsSet(P + '-archived', arch);
-      lsSet(P + '-listAt', now);
+      lsSet(P + '-listAt', now); archOk = true;
       return true;
     } catch (e) { console.log('[' + P + '] quiet archive check', e && e.message); return false; }
     finally { try { db && db.close(); } catch {} }
@@ -1702,6 +1703,8 @@
   // a small summary of the orders for the phone page (orders.html) – travels to your other devices with sync
   let lastSnap = JSON.stringify((lsGet(P + '-snapshot', {}) || {}).orders || null);
   function writeSnapshot() {
+    // logged out, or archived chats not read yet: completed orders would all look open again, so don't publish that
+    if (!document.querySelector('#pane-side') || !archOk) return;
     try {
       const rows = byBuyer(allOrders()).filter((b) => !b.done || (b.doneAt || 0) > Date.now() - 14 * 864e5).map((b) => ({
         k: b.key, n: b.buyer, c: b.chat, p: b.phone || '', i: b.items.map((x) => [x.item, x.qty]), b: +b.bal || 0,

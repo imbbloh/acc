@@ -187,8 +187,18 @@ async function main() {
   let openedAt = Date.now(), lastQr = '', checkedAt = Date.now();
 
   let linking = false, wasReady = false;
+  // QR codes are uploaded only for 5 minutes after "Show QR code" was tapped on the orders page: uploading every new code around
+  // the clock made GitHub refuse all of the watcher's updates.
+  let wantAt = 0, askedAt = 0;
+  async function qrWanted() {
+    if (Date.now() - askedAt > (Date.now() - wantAt < 5 * 60e3 ? 30e3 : +process.env.QR_POLL || 8e3)) {
+      askedAt = Date.now();
+      try { const g = await gh('GET', '/gists/' + (await findGist())); const f = g.files && g.files['qr-request.json']; const at = f && f.content ? +JSON.parse(f.content).at || 0 : 0; if (at > wantAt) { wantAt = at; lastQr = ''; pauseUntil = 0; log('QR code asked for on the orders page'); } } catch {}
+    }
+    return Date.now() - wantAt < 5 * 60e3;
+  }
   for (;;) {
-    await sleep(linking ? 2500 : 10e3);      // while a QR code is showing, send each new one quickly (WhatsApp changes it every ~20 s)
+    await sleep(linking && Date.now() - wantAt < 5 * 60e3 ? 2500 : linking ? 4000 : 10e3);      // while a QR code is showing, send each new one quickly (WhatsApp changes it every ~20 s)
     try {
       const st = await page.evaluate(() => {
         const ready = !!document.querySelector('#pane-side');
@@ -219,9 +229,11 @@ async function main() {
         await health('online', st, sha);
         await report('online', { scanAt: st.scanAt, scanProg: st.scanProg, watchErr: st.watchErr, syncAt: st.syncAt, syncErr: st.syncErr, healthUrl });
       } else if (st.qr) {
+        if (!(await qrWanted())) { if (lastState !== 'link' || Date.now() - lastReportAt > 5 * 60e3) { if (lastState !== 'link') log('needs linking'); lastReport = ''; await report('link', { waiting: true }); } } else {
         const el = await page.$('canvas[aria-label*="Scan" i], div[data-ref] canvas, [data-ref] canvas');
         const png = el ? (await el.screenshot({ type: 'png' })).toString('base64') : '';
         if (png && png !== lastQr) { lastQr = png; lastReport = ''; await report('link', { qr: 'data:image/png;base64,' + png }); log('waiting for the QR code to be scanned'); }
+        }
       } else if (st.blocked) {
         const b = await page.$('text=/^Use here$/i'); if (b) { await b.click(); log('clicked "Use here"'); }
       } else await report('starting');
