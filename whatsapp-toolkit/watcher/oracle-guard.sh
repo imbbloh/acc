@@ -10,10 +10,10 @@ Q=$(oci limits quota list -c "$C" --name stay-free 2>/dev/null | jq -r '.data[0]
 if [ -n "$Q" ]; then oci limits quota update --quota-id "$Q" --statements "$ST" --force >/dev/null 2>/tmp/g.err && echo "cap: ok (updated)" || { echo "cap: FAILED"; show; }
 else oci limits quota create -c "$C" --name stay-free --description "Keep this account inside the Always Free limits" --statements "$ST" >/dev/null 2>/tmp/g.err && echo "cap: ok" || { echo "cap: FAILED"; show; }; fi
 MAIL="${1:-$(oci iam user get --user-id "${OCI_CS_USER_OCID:-x}" 2>/dev/null | jq -r '.data.email // empty')}"
-B=$(oci budgets budget list -c "$C" 2>/dev/null | jq -r '[.data[]? | select(."display-name"=="stay-free")][0].id // empty')
-if [ -z "$B" ]; then B=$(oci budgets budget create -c "$C" --display-name stay-free --amount 1 --reset-period MONTHLY --target-type COMPARTMENT --targets "[\"$C\"]" 2>/tmp/g.err | jq -r '.data.id // empty'); fi
+B=$(oci budgets budget budget list -c "$C" 2>/dev/null | jq -r '[.data[]? | select(."display-name"=="stay-free")][0].id // empty')
+if [ -z "$B" ]; then B=$(oci budgets budget budget create -c "$C" --display-name stay-free --amount 1 --reset-period MONTHLY --target-type COMPARTMENT --targets "[\"$C\"]" 2>/tmp/g.err | jq -r '.data.id // empty'); fi
 if [ -n "$B" ]; then echo "budget: ok"
-  if [ "$(oci budgets alert-rule list --budget-id "$B" 2>/dev/null | jq -r '.data|length' 2>/dev/null || echo 0)" -gt 0 ] 2>/dev/null; then echo "alert: ok (already there)"
+  if [ "$(oci budgets budget alert-rule list --budget-id "$B" 2>/dev/null | jq -r '.data|length' 2>/dev/null || echo 0)" -gt 0 ] 2>/dev/null; then echo "alert: ok (already there)"
   elif [ -z "$MAIL" ]; then echo "alert: no email address found"
-  else oci budgets alert-rule create --budget-id "$B" --display-name one-cent --type ACTUAL --threshold 1 --threshold-type PERCENTAGE --recipients "$MAIL" --message "Oracle has started charging for something. Check Billing > Cost Analysis." >/dev/null 2>/tmp/g.err && echo "alert: ok, goes to your Oracle email" || { echo "alert: FAILED"; show; }; fi
+  else oci budgets budget alert-rule create --budget-id "$B" --display-name one-cent --type ACTUAL --threshold 1 --threshold-type PERCENTAGE --recipients "$MAIL" --message "Oracle has started charging for something. Check Billing > Cost Analysis." >/dev/null 2>/tmp/g.err && echo "alert: ok, goes to your Oracle email" || { echo "alert: FAILED"; show; }; fi
 else echo "budget: FAILED"; show; fi
