@@ -18,7 +18,8 @@ const CHROME = process.env.CHROME_PATH || undefined;
 // small servers (e.g. Google Cloud's free e2-micro, 1 GB): keep Chromium as lean as possible
 import os from 'os';
 const LOW_MEM = process.env.LOW_MEM === '1' || os.totalmem() < 2.5 * 1024 ** 3;
-const LEAN = ['--renderer-process-limit=1', '--disable-features=site-per-process,Translate,MediaRouter,OptimizationHints', '--disable-site-isolation-trials', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--js-flags=--max-old-space-size=640'];
+const LEAN = ['--host-rules=MAP pps.whatsapp.net ~NOTFOUND',      // no profile pictures: the watcher doesn't need them
+  '--disable-smooth-scrolling', '--disable-software-rasterizer', '--disk-cache-size=52428800', '--renderer-process-limit=1', '--disable-features=site-per-process,Translate,MediaRouter,OptimizationHints', '--disable-site-isolation-trials', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--js-flags=--max-old-space-size=640'];
 const RELOAD_EVERY = 6 * 3600e3;          // fresh page every 6 hours
 const UPDATE_EVERY = +process.env.UPDATE_EVERY || 10 * 60e3;           // look for a newer toolkit / watcher on GitHub every 10 minutes
 const STUCK = +process.env.STUCK || 3 * 3600e3;

@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 13:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 13:35');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -21,7 +21,7 @@
    * and the iPad share excluded chats, item names, pinned replies, replies, orders and completed marks.
    * Photos stay on each device. The token is pasted once per device in ⚙ → Sync and needs only the "gist" permission. */
   const SYNC = (() => {
-    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-listed2', 'imb-listfail', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
+    const KEYS = ['wor-notes', 'wor-shipped', 'wor-ready', 'wor-delivery', 'wor-collect', 'imb-collect', 'imb-collect-auto', 'imb-fee', 'imb-listed', 'imb-listed2', 'imb-listfail', 'wor-readSig', 'imb-lists-on', 'wor-excluded', 'wor-aliases', 'wor-baseline', 'wqr-data', 'wqr-autosend', 'imb-pins', 'wor-manual', 'wor-status', 'imb-autoscan', 'wor-snapshot', 'wor-addr'];
     const DESC = 'imbbloh WhatsApp Toolkit sync (private)', FILE = 'whatsapp-toolkit-sync.json';
     const get = (k) => localStorage.getItem(k), put = (k, v) => localStorage.setItem(k, v);
     const meta = () => { try { return JSON.parse(get('imb-sync-meta') || '{}'); } catch { return {}; } };
@@ -61,7 +61,7 @@
     const parse = (v, d) => { try { return v == null ? d : JSON.parse(v); } catch { return d; } };
     // two devices may both find order notes: keep the newest note per chat; a completed mark: the latest
     function mergeVal(k, a, b) {
-      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect' || k === 'imb-listed2' || k === 'imb-listfail') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
+      if (k === 'wor-notes' || k === 'wor-manual' || k === 'wor-status' || k === 'wor-shipped' || k === 'wor-ready' || k === 'wor-collect' || k === 'imb-listed2' || k === 'imb-listfail' || k === 'wor-readSig') { const x = parse(a, {}), y = parse(b, {}); for (const [c, n] of Object.entries(y)) if (!x[c] || (n.at || 0) > (x[c].at || 0)) x[c] = n; return JSON.stringify(x); }
       // delivery marks: the newer mark wins, but the most complete address is kept from either side
       if (k === 'wor-delivery') {
         const sc = (a) => (!a ? 0 : 1 + (/\d{6}/.test(a) ? 2 : 0) + (/#\s?\d/.test(a) ? 1 : 0));
@@ -1113,7 +1113,9 @@
           const sp = r.querySelector('span[title]'); const title = sp && sp.getAttribute('title'); if (!title) continue;
           const txt = String(r.innerText || r.textContent || '');
           // last-message preview without the time/day (that changes on its own) – tells whether the chat has new messages
-          const sig = txt.split('\n').map((l) => l.trim()).filter((l) => l && !/^(\d{1,2}:\d{2}\s*(am|pm)?|yesterday|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\/\d{1,2}\/\d{2,4}|\d+)$/i.test(l)).join('|');
+          const sig = txt.split('\n').map((l) => l.trim()).filter((l) => l && !/^(\d{1,2}:\d{2}\s*(am|pm)?|yesterday|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\/\d{1,2}\/\d{2,4}|\d+)$/i.test(l)
+            // … and without list labels, tick icons and "typing…", which change without any new message
+            && !/^(ready|collection|delivery|shipped|ai responding|ai handoff|typing…|typing\.\.\.|online|recording audio…|(status|wds|ic|msg|psa)-[\w-]+)$/i.test(l.replace(/\u200e/g, ''))).join('|');
           seen[chatKey(title)] = { title, sig, unread: /unread message/i.test(txt.split('\n')[0]) };
         }
       }
@@ -1189,7 +1191,13 @@
       const list = await settledList();
       if (!list) { toast('Chat list not loaded yet – try again', true); return; }
       // automatic scans open only chats whose last message changed since they were last scanned (the ⚙ button scans them all)
+      // the cloud watcher keeps this record in the sync too (as short codes, not text), so linking it again doesn't mean re-reading every chat
+      const cloud = lsGet('imb-watcher', false), seenBefore = cloud ? lsGet(P + '-readSig', {}) : null;
+      const code = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
       const sigs = lsGet(P + '-scanSig', {});
+      if (cloud) for (const [k, c] of Object.entries(list)) if (seenBefore[k] && seenBefore[k].s === code(c.sig)) sigs[k] = c.sig;
+      let unsaved = 0;
+      const remember = (c) => { if (!cloud) return; seenBefore[c.k] = { s: code(c.sig), at: Date.now() }; if (++unsaved >= 8) { lsSet(P + '-readSig', seenBefore); unsaved = 0; } };
       const entries = Object.entries(list).filter(([k, c]) => !auto || c.unread || sigs[k] !== c.sig).map(([k, c]) => ({ ...c, k })), skipped = [];
       if (auto && !entries.length) { progress(''); lsSet(P + '-scanAt', Date.now()); toast('✓ No new messages since the last scan'); return; }
       let i = 0, found = 0;
@@ -1204,11 +1212,12 @@
         const main = document.querySelector('#main');
         const sc = main && [...main.querySelectorAll('div')].filter((d) => /(auto|scroll)/.test(getComputedStyle(d).overflowY) && d.scrollHeight > d.clientHeight + 20).sort((a, b) => b.clientHeight - a.clientHeight)[0];
         found += scanOpenChat();
-        const reach = lsGet('imb-watcher', false) && sigs[c.k] ? 1 : 4;      // cloud watcher: chats it has read before only need their newest messages (saves memory)
+        const reach = cloud && (sigs[c.k] || seenBefore[c.k]) ? 1 : 4;      // cloud watcher: chats it has read before only need their newest messages (saves memory)
         if (sc) for (let k = 0; k < reach; k++) { sc.scrollTop = 0; await sleep(700); found += scanOpenChat(); }
-        sigs[c.k] = c.sig; lsSet(P + '-scanSig', sigs);
+        sigs[c.k] = c.sig; lsSet(P + '-scanSig', sigs); remember(c);
         if (lsGet('imb-watcher', false)) { try { await hooks.listNow(); } catch {} }   // cloud watcher: sort this chat into its WhatsApp list now
       }
+      if (unsaved) lsSet(P + '-readSig', seenBefore);
       progress(''); lsSet(P + '-scanAt', Date.now()); localStorage.removeItem('wor-scanProg');
       toast('✓ Scanned ' + (entries.length - skipped.length) + (auto ? ' chat(s) with new messages · ' : ' chats · ') + found + ' order note(s) updated' + (skipped.length ? ' · skipped ' + skipped.length + ' unread' : ''));
       render();
