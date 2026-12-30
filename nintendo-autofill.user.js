@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nintendo Account Register Autofill
 // @namespace    https://accounts.nintendo.com/
-// @version      6.6.1
+// @version      6.7.0
 // @description  Fills the Nintendo Account registration form. Preset + randomly generated values, Gmail OTP auto-fill, on-disk log, and Google Sheets cloud sync. Controls live in the Tampermonkey menu (no on-page panel).
 // @author       you
 // @downloadURL  https://imbbloh.github.io/acc/nintendo-autofill.user.js
@@ -689,35 +689,56 @@
     const q = loadSyncQueue().filter((x) => x.email !== rec.email);
     q.push(rec); saveSyncQueue(q);
   }
+  // cb(ok, reason) - reason is a short explanation when ok is false.
   function postRecords(records, cb) {
     const { url, secret } = sheetCfg();
-    if (!url || !canXhr()) { cb && cb(false); return; }
+    if (!url || !canXhr()) { cb && cb(false, 'no Google Sheet URL in Settings on this device'); return; }
     try {
       GM_xmlhttpRequest({
         method: 'POST', url: url, timeout: 20000,
+        anonymous: true,   // no Google cookies, else a second signed-in account gets "Page Not Found"
         headers: { 'Content-Type': 'application/json' },
         data: JSON.stringify({ secret: secret, accounts: records }),
-        onload: (res) => { let ok = false; try { ok = JSON.parse(res.responseText).ok === true; } catch (e) {} cb && cb(ok); },
-        onerror: () => cb && cb(false),
-        ontimeout: () => cb && cb(false),
+        onload: (res) => {
+          let j = null; try { j = JSON.parse(res.responseText); } catch (e) {}
+          if (j && j.ok === true) { cb && cb(true); return; }
+          cb && cb(false, j ? (j.error || 'sheet refused it') : 'the Sheet URL did not answer properly (check it in Settings)');
+        },
+        onerror: () => cb && cb(false, 'could not connect'),
+        ontimeout: () => cb && cb(false, 'timed out'),
       });
-    } catch (e) { cb && cb(false); }
+    } catch (e) { cb && cb(false, 'could not connect'); }
+  }
+  // Drop only what was sent, so an account queued meanwhile is never lost.
+  function unqueue(sent) {
+    const done = new Set(sent.map((r) => r.email));
+    saveSyncQueue(loadSyncQueue().filter((r) => !done.has(r.email)));
   }
   function syncOne(rec) {
-    if (!sheetConfigured() || !rec || !rec.email) return;
-    postRecords([rec], (ok) => { if (!ok) queueRecord(rec); else flushSyncQueue(); });
+    if (!rec || !rec.email) return;
+    queueRecord(rec);   // saved first: survives failures, reloads and a missing URL
+    postRecords([rec], (ok, why) => {
+      if (ok) { unqueue([rec]); toast('Saved to Google Sheet (' + (rec.country || 'Unknown') + ')'); flushSyncQueue(); }
+      else { toast('NOT in Google Sheet yet: ' + why); console.warn('[NA autofill] sheet sync failed:', why); }
+    });
   }
+  let flushBusy = false;
   function flushSyncQueue() {
-    if (!sheetConfigured()) return;
+    if (!sheetConfigured() || flushBusy) return;
     const q = loadSyncQueue(); if (!q.length) return;
-    postRecords(q, (ok) => { if (ok) saveSyncQueue([]); });
+    flushBusy = true;
+    postRecords(q, (ok, why) => {
+      flushBusy = false;
+      if (ok) { unqueue(q); toast('Saved ' + q.length + ' waiting account(s) to Google Sheet'); }
+      else console.warn('[NA autofill] ' + q.length + ' account(s) still waiting to sync:', why);
+    });
   }
   function syncAll() {
     if (!sheetConfigured()) { toast('Set the Google Sheet URL in Settings first'); return; }
     const rows = getLog().filter((r) => r.created); if (!rows.length) { toast('No created accounts to sync yet'); return; }
-    postRecords(rows, (ok) => {
-      if (ok) { saveSyncQueue([]); toast('Synced ' + rows.length + ' account(s) to Google Sheet'); }
-      else { toast('Sync failed - check the Sheet URL/secret & that the web app is deployed'); }
+    postRecords(rows, (ok, why) => {
+      if (ok) { unqueue(rows); toast('Synced ' + rows.length + ' account(s) to Google Sheet'); }
+      else toast('Sync failed: ' + why);
     });
   }
 
