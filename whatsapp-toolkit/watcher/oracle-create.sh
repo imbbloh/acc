@@ -32,7 +32,7 @@ while [ -z "$VM" ]; do
     VM=$(first --no-retry compute instance launch -c "$C" --availability-domain "$AD" --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
       --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true --display-name "$N" --ssh-authorized-keys-file "$KEY.pub" --query 'data.id')
     [ -n "$VM" ] && break
-    if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|timed out' /tmp/oci.err; then echo "$(TZ=Asia/Singapore date +%H:%M:%S) try $n: $(grep -oiE 'out of (host )?capacity|TooManyRequests|InternalError|timed out' /tmp/oci.err | head -1) - next try in 2 min"
+    if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|QuotaExceeded|timed out' /tmp/oci.err; then echo "$(TZ=Asia/Singapore date +%H:%M:%S) try $n: $(grep -oiE 'out of (host )?capacity|TooManyRequests|InternalError|QuotaExceeded|timed out' /tmp/oci.err | head -1) - next try in 2 min"
     else echo "Stopped:"; tail -c 900 /tmp/oci.err; exit 1; fi
   done
   [ -n "$VM" ] || { sleep 120; VM=$(find_vm); }
