@@ -29,13 +29,13 @@ VM=$(find_vm); n=0
 while [ -z "$VM" ]; do
   for AD in "${ADS[@]}"; do
     n=$((n+1))
-    VM=$(first compute instance launch -c "$C" --availability-domain "$AD" --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
+    VM=$(first --no-retry compute instance launch -c "$C" --availability-domain "$AD" --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
       --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true --display-name "$N" --ssh-authorized-keys-file "$KEY.pub" --query 'data.id')
     [ -n "$VM" ] && break
-    if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|timed out' /tmp/oci.err; then echo "$(TZ=Asia/Singapore date +%H:%M:%S) try $n: $(grep -oiE 'out of (host )?capacity|TooManyRequests|InternalError|timed out' /tmp/oci.err | head -1) - trying again in 90 s"
+    if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|timed out' /tmp/oci.err; then echo "$(TZ=Asia/Singapore date +%H:%M:%S) try $n: $(grep -oiE 'out of (host )?capacity|TooManyRequests|InternalError|timed out' /tmp/oci.err | head -1) - next try in 2 min"
     else echo "Stopped:"; tail -c 900 /tmp/oci.err; exit 1; fi
   done
-  [ -n "$VM" ] || { sleep 90; VM=$(find_vm); }
+  [ -n "$VM" ] || { sleep 120; VM=$(find_vm); }
 done
 echo "server created, waiting for it to start"
 for i in $(seq 40); do [ "$(val compute instance get --instance-id "$VM" --query 'data."lifecycle-state"')" = RUNNING ] && break; sleep 8; done
