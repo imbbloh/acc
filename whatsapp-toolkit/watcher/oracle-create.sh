@@ -5,10 +5,11 @@ set -uo pipefail
 export SUPPRESS_LABEL_WARNING=True
 C="${OCI_TENANCY:?Run this in Oracle Cloud Shell}"; N=wa-watcher; KEY=~/.ssh/wa-watcher
 q() { oci "$@" 2>/tmp/oci.err; }
-first() { local v; v=$(q "$@" --raw-output); [ "$v" = null ] && v=; echo "$v"; }
+first() { local v; v=$(q "$@" --raw-output); case "$v" in ocid1.*) echo "$v";; esac; }      # only a real Oracle ID counts
+val() { local v; v=$(q "$@" --raw-output); [ "$v" = null ] && v=; echo "$v"; }
 need() { [ -n "$1" ] || { echo "Stopped: could not create the $2"; tail -c 600 /tmp/oci.err; exit 1; }; }
 
-mkdir -p ~/.ssh; [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C wa-watcher -f "$KEY"; chmod 600 "$KEY"; echo "key ok"
+mkdir -p ~/.ssh; [ -f "$KEY" ] || ssh-keygen -q -t rsa -b 3072 -N '' -C wa-watcher -f "$KEY"; [ -s "$KEY.pub" ] || { echo "Stopped: could not create the access key"; exit 1; }; chmod 600 "$KEY"; echo "key ok"
 
 VCN=$(first network vcn list -c "$C" --display-name "$N" --query 'data[0].id')
 [ -n "$VCN" ] || VCN=$(first network vcn create -c "$C" --display-name "$N" --cidr-blocks '["10.0.0.0/16"]' --wait-for-state AVAILABLE --query 'data.id'); need "$VCN" network
@@ -37,8 +38,8 @@ while [ -z "$VM" ]; do
   [ -n "$VM" ] || { sleep 90; VM=$(find_vm); }
 done
 echo "server created, waiting for it to start"
-for i in $(seq 40); do [ "$(first compute instance get --instance-id "$VM" --query 'data."lifecycle-state"')" = RUNNING ] && break; sleep 8; done
-IP=$(first compute instance list-vnics --instance-id "$VM" --query 'data[0]."public-ip"')
+for i in $(seq 40); do [ "$(val compute instance get --instance-id "$VM" --query 'data."lifecycle-state"')" = RUNNING ] && break; sleep 8; done
+IP=$(val compute instance list-vnics --instance-id "$VM" --query 'data[0]."public-ip"')
 echo "$IP" > ~/wa-watcher.ip
 printf 'Host wa\n  HostName %s\n  User ubuntu\n  IdentityFile %s\n  StrictHostKeyChecking accept-new\n  ServerAliveInterval 30\n' "$IP" "$KEY" > ~/.ssh/config; chmod 600 ~/.ssh/config
 echo "READY. Connect with:  ssh wa"
