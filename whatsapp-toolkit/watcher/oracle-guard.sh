@@ -5,7 +5,7 @@ set -uo pipefail
 export SUPPRESS_LABEL_WARNING=True
 C="${OCI_TENANCY:?Run this in Oracle Cloud Shell}"
 show() { grep -E '"(code|message)"' /tmp/g.err | head -2; }
-ST='["zero compute-core quotas in tenancy","set compute-core quota standard-a1-core-count to 2 in tenancy","zero compute-memory quotas in tenancy","set compute-memory quota standard-a1-memory-count to 12 in tenancy","set block-storage quota total-storage-gb to 200 in tenancy"]'
+ST='["zero compute-core quotas in tenancy","set compute-core quota standard-a1-core-count to 2 in tenancy","set compute-core quota standard-a1-core-regional-count to 2 in tenancy","zero compute-memory quotas in tenancy","set compute-memory quota standard-a1-memory-count to 12 in tenancy","set compute-memory quota standard-a1-memory-regional-count to 12 in tenancy","set block-storage quota total-storage-gb to 200 in tenancy"]'
 Q=$(oci limits quota list -c "$C" --name stay-free 2>/dev/null | jq -r '.data[0].id // empty')
 if [ -n "$Q" ]; then oci limits quota update --quota-id "$Q" --statements "$ST" --force >/dev/null 2>/tmp/g.err && echo "cap: ok (updated)" || { echo "cap: FAILED"; show; }
 else oci limits quota create -c "$C" --name stay-free --description "Keep this account inside the Always Free limits" --statements "$ST" >/dev/null 2>/tmp/g.err && echo "cap: ok" || { echo "cap: FAILED"; show; }; fi
