@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 00:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2026-12-30 13:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -1204,7 +1204,8 @@
         const main = document.querySelector('#main');
         const sc = main && [...main.querySelectorAll('div')].filter((d) => /(auto|scroll)/.test(getComputedStyle(d).overflowY) && d.scrollHeight > d.clientHeight + 20).sort((a, b) => b.clientHeight - a.clientHeight)[0];
         found += scanOpenChat();
-        if (sc) for (let k = 0; k < 4; k++) { sc.scrollTop = 0; await sleep(700); found += scanOpenChat(); }
+        const reach = lsGet('imb-watcher', false) && sigs[c.k] ? 1 : 4;      // cloud watcher: chats it has read before only need their newest messages (saves memory)
+        if (sc) for (let k = 0; k < reach; k++) { sc.scrollTop = 0; await sleep(700); found += scanOpenChat(); }
         sigs[c.k] = c.sig; lsSet(P + '-scanSig', sigs);
         if (lsGet('imb-watcher', false)) { try { await hooks.listNow(); } catch {} }   // cloud watcher: sort this chat into its WhatsApp list now
       }
@@ -1658,7 +1659,7 @@
         }
       } catch (e) { console.log('[' + P + '] watcher lists', e && e.message); }
       try { writeSnapshot(); } catch {}
-      step('waiting for the next round'); await sleep(90e3);
+      step('waiting for the next round'); await sleep(150e3);
     }
   })();
   (async () => {

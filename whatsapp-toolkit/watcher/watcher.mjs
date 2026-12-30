@@ -21,7 +21,9 @@ const LOW_MEM = process.env.LOW_MEM === '1' || os.totalmem() < 2.5 * 1024 ** 3;
 const LEAN = ['--renderer-process-limit=1', '--disable-features=site-per-process,Translate,MediaRouter,OptimizationHints', '--disable-site-isolation-trials', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--js-flags=--max-old-space-size=640'];
 const RELOAD_EVERY = 6 * 3600e3;          // fresh page every 6 hours
 const UPDATE_EVERY = +process.env.UPDATE_EVERY || 10 * 60e3;           // look for a newer toolkit / watcher on GitHub every 10 minutes
-const STUCK = +process.env.STUCK || 25 * 60e3;
+const STUCK = +process.env.STUCK || 3 * 3600e3;
+// Reloading WhatsApp while the server is short of memory can take an hour and lose the login, so every reload waits for a calm moment.
+const calm = () => os.loadavg()[0] < +(process.env.CALM || 1.5) * Math.max(1, os.cpus().length / 2);
 const REPO = process.env.REPO || 'imbbloh/acc';
 const SELF = fileURLToPath(import.meta.url);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -206,6 +208,7 @@ async function main() {
         if (!st.alive) { log('the toolkit is gone from the page – starting it again'); await inject(); continue; }
         const quiet = Date.now() - Math.max(startedAt, st.scanAt);
         if (quiet > STUCK && !st.scanProg || quiet > 3 * STUCK) {
+          if (!calm()) { log('no chat check for ' + Math.round(quiet / 60e3) + ' min, but the server is busy – waiting, not reloading'); continue; }
           if (revived++) { log('chat checks still stuck – restarting'); await quit(4); }
           log('no chat check for ' + Math.round(quiet / 60e3) + ' min – reloading WhatsApp Web'); await open(); openedAt = Date.now(); continue;
         }
@@ -221,7 +224,7 @@ async function main() {
       } else if (st.blocked) {
         const b = await page.$('text=/^Use here$/i'); if (b) { await b.click(); log('clicked "Use here"'); }
       } else await report('starting');
-      if (Date.now() - openedAt > RELOAD_EVERY && st.ready) { log('scheduled reload'); await open(); openedAt = Date.now(); }
+      if (Date.now() - openedAt > RELOAD_EVERY && st.ready && calm()) { log('scheduled reload'); await open(); openedAt = Date.now(); }
       // self-update: a new commit → newer watcher program? replace it and restart (systemd starts it again);
       // otherwise reload WhatsApp Web with the newer toolkit
       if (Date.now() - checkedAt > UPDATE_EVERY) {
@@ -229,6 +232,7 @@ async function main() {
         try {
           const now = await latestSha();
           if (now && now !== sha) {
+            if (st.ready && !calm()) throw new Error('waiting: the server is busy');
             if (st.ready && Date.now() - startedAt < 20 * 60e3) throw new Error('waiting: WhatsApp has only just loaded');   // never restart during the first sync
             const r = await fetch(rawAt(now, 'watcher/watcher.mjs'), { signal: LIMIT() });
             const next = r.ok ? await r.text() : '';
@@ -245,7 +249,7 @@ async function main() {
       }
     } catch (e) {
       log('check failed:', e.message);
-      if (/closed|crash|Target/i.test(e.message)) process.exit(3);
+      if (/closed|crash|Target/i.test(e.message)) await quit(3);
     }
   }
 }
