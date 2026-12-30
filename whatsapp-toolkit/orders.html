@@ -137,7 +137,10 @@
       render(e.message);
     } finally { $('#ref').classList.remove('spin'); }
   }
-  const waLink = (o) => { let d = String(o.p || o.c || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (d.length === 8) d = '65' + d; return 'https://wa.me/' + d; };
+  // Phones: straight into the WhatsApp Business app (wa.me asks which app to use). Laptops and iPad keep the normal link.
+  const waHref = (d) => (/iPhone|iPod/.test(navigator.userAgent) ? 'whatsapp-smb://send?phone=' + d
+    : /Android/.test(navigator.userAgent) ? 'intent://send?phone=' + d + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent('https://wa.me/' + d) + ';end' : 'https://wa.me/' + d);
+  const waLink = (o) => { let d = String(o.p || o.c || '').replace(/\D/g, ''); if (d.length < 8) return ''; if (d.length === 8) d = '65' + d; return waHref(d); };
   const matches = (o) => !st.q || (o.n + ' ' + o.c + ' ' + o.p + ' ' + (o.a || '') + ' ' + o.i.map((x) => x[0]).join(' ')).toLowerCase().includes(st.q);
   const mergeItems = (list) => { const m = new Map(); for (const [n, q] of list) m.set(n, (m.get(n) || 0) + (+q || 1)); return [...m.entries()]; };
   function fallbackCopy(v) { const t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0, v.length); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok; }
