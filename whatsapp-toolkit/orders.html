@@ -57,12 +57,17 @@
   .cell>.row{min-height:58px} .cell .nm{flex:1;min-width:0;font-weight:500} .cell .nm small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
   .cell .ct{color:var(--mut);font-variant-numeric:tabular-nums} .chev{flex:none;color:var(--faint);width:14px;height:14px;stroke-width:2.6;transition:transform .2s} .ex .chev{transform:rotate(90deg)}
   .subs{background:#f7f7fa;border-top:.5px solid var(--sep);padding-left:16px} .sub{cursor:pointer} .sub:active{background:#e5e5ea} .sub .nm{flex:1;font-size:16px;font-weight:400} .sub .nm em{font-style:normal;color:var(--mut)}
+  /* two choices in one control */
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:12px 0 0;padding:2px;border-radius:9px;background:var(--fill)} .seg button{height:34px;border-radius:7px;text-align:center;font-size:14px;font-weight:500} .seg .on{background:#fff;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+  .sum{font-size:17px;font-weight:500;margin-top:5px} .sum em{font-style:normal;color:#8a4b00}
   /* one order */
+  .btns{display:flex;gap:10px;margin-top:14px} .btns>*{flex:1 1 auto;min-height:50px;padding:0 14px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;text-align:center;text-decoration:none;white-space:nowrap} .btns .p{background:var(--tint);color:#fff} .btns>*:active{opacity:.55}
+  .ordd{font-size:13px;color:var(--mut);margin:14px 16px 0}
   .one .tags{display:flex;gap:6px;margin:6px 20px 0}
   .cp .lb{flex:none;width:96px;color:var(--mut);font-size:15px} .cp .vl{flex:1;min-width:0;overflow-wrap:anywhere}
   .cp svg{width:18px;height:18px;color:var(--tint);flex:none} .cp:active,.cp.ok{background:#e9f5f1} .cp{display:block;width:100%} .cp+.cp .row{border-top:.5px solid var(--sep)}
   .big1{font-size:19px;font-weight:500}
-  .push{animation:pu .28s cubic-bezier(.2,.8,.2,1)} @keyframes pu{from{transform:translateX(60px);opacity:0}}
+  .push{animation:pu .38s cubic-bezier(.32,.72,0,1)} @keyframes pu{from{transform:translateX(100%)}}
   /* tab bar */
   .tab{position:fixed;inset:auto 0 0;z-index:10;display:flex;padding:0 2px var(--bot);background:rgba(249,249,251,.88);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep)}
   .tab button{flex:1;height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:500;color:#77777c;position:relative} .tab button svg{width:25px;height:25px;stroke-width:1.7}
@@ -84,7 +89,7 @@
 </head>
 <body>
 <div class="nav" id="nav"></div>
-<div class="big" id="big"><h1 id="ttl"></h1><div class="upd" id="upd"></div></div>
+<div class="big" id="big"><h1 id="ttl"></h1><div class="upd" id="upd"></div><div class="sum" id="sum"></div></div>
 <label class="search" id="sb"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5"/></svg><input id="q" type="search" placeholder="Buyer, item or number" autocomplete="off" aria-label="Search orders"></label>
 <div id="wt"></div><div id="qr"></div>
 <main id="out"></main>
@@ -100,7 +105,7 @@
   const money = (n) => '$' + (Math.round(n * 100) / 100).toString();
   const day = (t) => t ? new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '';
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
-  let data = null, st = { t: 'open', auto: true, q: '', focus: '', exp: new Set() };
+  let data = null, st = { t: 'open', auto: true, q: '', focus: '', pk: 'now', exp: new Set() };
   try { data = JSON.parse(ls.get('ord-cache') || 'null'); } catch {}
 
   async function gh(path, token) {
@@ -167,16 +172,17 @@
   const meta = (o) => esc([o.p && o.p !== o.n ? o.p : '', o.t ? 'Ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'Shipped ' : 'Completed ') + day(o.d) : ''].filter(Boolean).join(' · '));
   const waBtn = (o) => { const h = waLink(o); return h ? '<a class="wa" href="' + h + '">WhatsApp</a>' : ''; };
   const foot = (o) => '<div class="ft"><span>' + meta(o) + '</span>' + waBtn(o) + '</div>';
+  const place = (o) => { const a = o.a || ''; return { a, pc: (a.match(/(?<![\d-])(\d{6})(?![\d-])/) || [])[1] || '', unit: ((a.match(/#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i) || [])[0] || '').replace(/\s+/g, '') }; };
   const cell = (o) => '<div class="ord" data-k="' + esc(o.k) + '"><div class="hd"><b>' + esc(o.n) + '</b>' + pill(o) + bal(o) + '</div><div class="its">' + its(o) + '</div>' +
     (o.w && !o.d ? '<div class="inf w">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div>' : '') + (o.a ? '<div class="inf a">' + svg(I.pin) + '<span>' + esc(o.a) + '</span></div>' : '') + foot(o) + '</div>';
   function detail(o) {
-    const a = o.a || '', pc = (a.match(/(?<![\d-])(\d{6})(?![\d-])/) || [])[1] || '', unit = ((a.match(/#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i) || [])[0] || '').replace(/\s+/g, '');
-    const ph = String(o.p || o.c || '').replace(/\D/g, '').replace(/^65(?=\d{8}$)/, '');
+    const { a, pc, unit } = place(o), ph = String(o.p || o.c || '').replace(/\D/g, '').replace(/^65(?=\d{8}$)/, ''), h = waLink(o);
     const f = [['Name', o.n], ['Postal code', pc], ['Unit', unit], ['Phone', ph.length === 8 ? ph : ''], ['Address', a]].filter((r) => r[1]);
-    return '<div class="sec">Items</div><div class="grp its" style="padding:10px 16px">' + its(o, true) + '</div>' +
-      (o.w && !o.d ? '<div class="sec">Collection</div><div class="grp"><div class="inf w" style="padding:12px 16px;font-size:17px">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div></div>' : '') +
+    return (o.w && !o.d ? '<div class="sec">Collection</div><div class="grp"><div class="inf w" style="padding:12px 16px;font-size:19px">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div></div>' : '') +
       '<div class="sec"><span>' + (a ? 'Waybill' : 'Details') + '</span><span>Tap to copy</span></div><div class="grp">' + f.map(([l, v]) => '<button class="cp" data-copy="' + esc(v) + '"><span class="row"><span class="lb">' + l + '</span><span class="vl">' + esc(v) + '</span>' + svg(I.copy) + '</span></button>').join('') + '</div>' +
-      '<div class="sec">Contact</div><div class="grp"><div class="ft" style="margin-top:0;border:0;font-size:15px">' + '<span>' + meta(o).replace(' · ', '<br>') + '</span>' + waBtn(o) + '</div></div>';
+      (h ? '<div class="btns"><a class="p" href="' + h + '">WhatsApp</a></div>' : '') +
+      '<div class="sec">Items</div><div class="grp its" style="padding:10px 16px">' + its(o, true) + '</div>' +
+      '<div class="ordd">' + esc([o.t ? 'Ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'Shipped ' : 'Completed ') + day(o.d) : ''].filter(Boolean).join(', ')) + '</div>';
   }
   function status(err) {
     const w = watcher, on = w && w.state === 'online' && Date.now() - w.at < 15 * 60e3, fresh = Math.max(data.at || 0, on ? w.scanAt || 0 : 0), old = Date.now() - fresh > 3 * 3600e3 || err;
@@ -203,24 +209,32 @@
     $('#tabs').innerHTML = [['open', 'Orders'], ['items', 'Items'], ['delivery', 'Delivery', nDl], nCo ? ['collect', 'Collection', nCo] : null, ['done', 'Completed']].filter(Boolean).map(([k, l, n]) => '<button data-t="' + k + '" class="' + (st.t === k ? 'on' : '') + '"' + (st.t === k ? ' aria-current="page"' : '') + '>' + svg(I[k]) + l + (n ? '<span class="bd b-' + k + '">' + n + '</span>' : '') + '</button>').join('');
     if (!data) { const t = ls.get('ord-token'); $('#out').innerHTML = '<div class="empty">' + svg(I.items) + (t ? err ? esc(err) : 'Loading…' : 'Connect to your toolkit to see your orders.') + '</div>'; if (!t) sheet(); return; }
     status(err);
+    const owes = open.filter((o) => o.b > 0), todo = [nDl ? nDl + ' to send' : '', nCo ? nCo + ' to meet' : ''].filter(Boolean).join(', ');
+    $('#sum').innerHTML = !f && st.t === 'open' && !st.q && open.length ? (todo || 'Nothing to send') + (owes.length ? ', <em>' + money(owes.reduce((x, o) => x + +o.b, 0)) + ' to collect</em>' : '') : '';
     if (f) { $('#upd').innerHTML = pill(f) + bal(f); $('#wt').innerHTML = ''; $('#out').innerHTML = detail(f); return; }
     const od = (o) => o.t || Infinity; let html = '';
     if (st.t === 'items') {
       const by = new Map();
-      for (const o of open) for (const [n, q] of o.i) {
+      const now = st.pk === 'now', isNow = (o) => ['ready', 'collect', 'delivery'].includes(o.s);
+      for (const o of open) if (st.q || isNow(o) === now) for (const [n, q] of o.i) {
         if (st.q && !(n + ' ' + o.n + ' ' + o.p).toLowerCase().includes(st.q)) continue;
         if (!by.has(n)) by.set(n, new Map());
         const m = by.get(n), c = m.get(o.k); m.set(o.k, [o, (c ? c[1] : 0) + (+q || 1)]);
       }
       const g = [...by.entries()].map(([n, m]) => { const r = [...m.values()].sort((a, b) => od(a[0]) - od(b[0])); return [n, r, r.reduce((x, y) => x + y[1], 0), od(r[0][0])]; }).sort((a, b) => a[3] - b[3] || b[2] - a[2]);
-      if (g.length) html = '<div class="sec"><span>' + g.length + (g.length === 1 ? ' item' : ' items') + '</span><span>' + g.reduce((x, y) => x + y[2], 0) + ' pcs to pack</span></div><div class="grp">' + g.map(([n, r, sum]) => {
+      if (g.length) html = '<div class="sec"><span>' + g.length + (g.length === 1 ? ' item' : ' items') + '</span><span>' + g.reduce((x, y) => x + y[2], 0) + ' pcs' + (now && !st.q ? ' to pack' : '') + '</span></div><div class="grp">' + g.map(([n, r, sum]) => {
         const ex = st.exp.has(n) || !!st.q;
         return '<div class="cell' + (ex ? ' ex' : '') + '"><button class="row" data-ex="' + esc(n) + '" aria-expanded="' + ex + '"><span class="nm">' + esc(n) + '<small>' + r.length + (r.length === 1 ? ' buyer' : ' buyers') + '</small></span><span class="ct">' + sum + '</span>' + svg(I.chev, 'chev') + '</button>' +
           (ex ? '<div class="subs">' + r.map(([o, q]) => '<div class="sub" data-k="' + esc(o.k) + '"><div class="row"><span class="nm">' + esc(o.n) + (q > 1 ? ' <em>×' + q + '</em>' : '') + '</span>' + pill(o) + bal(o) + '</div></div>').join('') + '</div>' : '') + '</div>';
-      }).join('') + '</div>';
+      }).join('') + '</div>'; else if (!st.q) html = '<div class="empty">' + svg(I.items) + (now ? 'Nothing to pack right now' : 'Every open order is ready') + '</div>';
+      if (!st.q) html = '<div class="seg">' + [['now', 'Pack now'], ['wait', 'Not ready yet']].map(([k, l]) => '<button data-pk="' + k + '" class="' + (st.pk === k ? 'on' : '') + '" aria-pressed="' + (st.pk === k) + '">' + l + '</button>').join('') + '</div>' + html;
     } else {
       const list = (st.t === 'done' ? done.sort((a, b) => b.d - a.d) : open.filter((o) => st.t === 'open' || o.s === st.t).sort((a, b) => od(a) - od(b))).filter(matches), due = list.reduce((x, o) => x + (o.d ? 0 : +o.b || 0), 0);
-      if (list.length) html = '<div class="sec"><span>' + (st.t === 'done' ? 'Last 14 days' : list.length + (list.length === 1 ? ' order' : ' orders')) + '</span><span>' + (due ? money(due) + ' due' : '') + '</span></div>' + list.map(cell).join('');
+      if (list.length) html = '<div class="sec"><span>' + (st.t === 'done' ? 'Last 14 days' : list.length + (list.length === 1 ? ' order' : ' orders')) + '</span><span>' + (due ? money(due) + ' due' : '') + '</span></div>' + (st.t === 'open' && !st.q ? '' : list.map(cell).join(''));
+      if (list.length && st.t === 'open' && !st.q) html = [['Collection', ['collect']], ['Delivery', ['delivery']], ['Ready, buyer to arrange', ['ready']], ['Not ready yet', null]].map(([t, k]) => {
+        const l = list.filter((o) => k ? k.includes(o.s) : !['collect', 'delivery', 'ready'].includes(o.s)), x = l.reduce((y, o) => y + (+o.b || 0), 0);
+        return l.length ? '<div class="sec"><span>' + t + ', ' + l.length + '</span><span>' + (x ? money(x) + ' due' : '') + '</span></div>' + l.map(cell).join('') : '';
+      }).join('');
     }
     $('#out').innerHTML = html || '<div class="empty">' + svg(I[st.t]) + (st.q ? 'No matches for “' + esc(st.q) + '”' : { done: 'No completed orders in the last 14 days', delivery: 'No orders waiting for delivery', items: 'Nothing to pack' }[st.t] || 'No open orders') + '</div>';
   }
@@ -256,6 +270,7 @@
     if (cp) { const v = cp.dataset.copy, ok = () => { cp.classList.add('ok'); toast('Copied ' + v); setTimeout(() => cp.classList.remove('ok'), 900); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(ok, () => fallbackCopy(v) && ok()); else if (fallbackCopy(v)) ok(); return; }
     if (e.target.closest('.wa')) return;
+    const pk = e.target.closest('[data-pk]'); if (pk) { st.auto = false; st.pk = pk.dataset.pk; render(); return; }
     const x = e.target.closest('[data-ex]'); if (x) { const n = x.dataset.ex; st.exp.has(n) ? st.exp.delete(n) : st.exp.add(n); render(); return; }
     const c = e.target.closest('[data-k]'); if (!c) return;
     st.auto = false; st.focus = c.dataset.k; st.y = window.scrollY; history.pushState({ focus: st.focus }, ''); render(); window.scrollTo(0, 0);
@@ -263,7 +278,8 @@
   };
   $('#qr').onclick = (e) => { if (e.target.closest('[data-qr]')) askQr(); };
   window.addEventListener('popstate', unfocus);
-  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; st.focus = ''; st.auto = false; st.t = b.dataset.t; const t = $('.toast'); if (t) t.remove(); render(); window.scrollTo(0, 0); };
+  let pulled = false; document.addEventListener('touchmove', () => { if (window.scrollY < -70) pulled = true; }, { passive: true }); document.addEventListener('touchend', () => { if (pulled) { pulled = false; load(); } });
+  $('#tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === st.t && !st.focus) return window.scrollTo({ top: 0, behavior: 'smooth' }); st.focus = ''; st.auto = false; st.t = b.dataset.t; const t = $('.toast'); if (t) t.remove(); render(); window.scrollTo(0, 0); };
   $('#q').oninput = (e) => { st.auto = false; st.q = e.target.value.trim().toLowerCase(); render(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   setInterval(() => { if (!document.hidden) load(); }, 60e3);
