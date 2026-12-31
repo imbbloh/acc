@@ -6,7 +6,8 @@ BASE="https://raw.githubusercontent.com/imbbloh/acc/main/whatsapp-toolkit/watche
 APP=/opt/imb-watcher
 [ "$(id -u)" = 0 ] || { echo "Please run with sudo."; exit 1; }
 
-if [ ! -s /etc/imb-watcher.env ]; then
+# PREP=1 installs everything without asking for the token and without starting; run it again normally to finish
+if [ ! -s /etc/imb-watcher.env ] && [ "${PREP:-}" != 1 ]; then
   echo
   read -rsp "Paste your GitHub sync token (the same one the toolkit uses), then press Enter: " TOKEN </dev/tty; echo
   [ -n "$TOKEN" ] || { echo "No token given."; exit 1; }
@@ -67,6 +68,7 @@ EOF
 # the ExecStartPre download runs as imbwatch, so it must be able to write the file
 chown imbwatch:imbwatch "$APP/watcher.mjs"
 systemctl daemon-reload
+[ "${PREP:-}" = 1 ] && { echo PREPARED; exit 0; }
 systemctl enable imb-watcher
 systemctl restart imb-watcher
 
