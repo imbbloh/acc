@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.18.1
+// @version      2.19.0
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -351,41 +351,9 @@
     dbg('auto-clicked Confirm (personalized content)');
   }
 
-  // ---- FINAL PAGE: expand password section + Create an Account -----------
-  // On the sign-in-method page, expands "Sign In with Password" so the password
-  // field renders (autofillPassword then fills it), and once it's filled, clicks
-  // "Create an Account".
-  let createReadyAt = 0, createDone = false, expandAt = 0;
-  // The accordion header may be a real button or a plain styled element, so
-  // fall back to the innermost visible element with exactly this text (a click
-  // on it bubbles up to whatever holds the handler).
-  function findPasswordToggle() {
-    const re = /^\s*sign in with password\s*$/i;
-    return findClickable(re) ||
-      [...document.querySelectorAll('summary,h1,h2,h3,h4,div,span,p,label')].filter(e => _vis(e) && re.test(_txt(e))).pop() || null;
-  }
-  function autoCreateAccount() {
-    if (createDone) return;
-    const pwEl = passwordInputEl();
-    if (!pwEl) {
-      // Collapsed: neither the password field NOR the Create button exists yet,
-      // so expand first. Wait 2.5s between clicks so we never toggle it shut.
-      createReadyAt = 0;
-      const toggle = findPasswordToggle();
-      if (!toggle || Date.now() - expandAt < 2500) return;
-      expandAt = Date.now();
-      toggle.click();
-      dbg('expanded Sign In with Password');
-      return;      // autofillPassword fills on a later tick
-    }
-    const createBtn = findClickable(/^\s*create an account\s*$/i);
-    if (!createBtn || createBtn.disabled || !findPasswordToggle() || !(pwEl.value || '').trim()) { createReadyAt = 0; return; }
-    if (!createReadyAt) { createReadyAt = Date.now(); return; }      // settle timer
-    if (Date.now() - createReadyAt < 1200) return;
-    createDone = true;
-    createBtn.click();
-    dbg('auto-clicked Create an Account');
-  }
+  // ---- FINAL PAGE ("Create an Account"): deliberately manual -------------
+  // You open "Sign In with Password" and click "Create an Account" yourself.
+  // autofillPassword still fills the password once you open that section.
 
   function scanFields() {
     const data = {};
@@ -959,7 +927,6 @@
       autoNextInfo();
       autoNextSignIn();
       autoConfirmPersonalized();
-      autoCreateAccount();
       updateDraft();
       // Commit happens on the Sony account-created page (see WIRING), not here.
     } catch (e) { dbg('tick error', e); }
@@ -1178,6 +1145,7 @@
   }
   function waitAndClick(re, done, tries) {
     tries = tries || 0;
+    if (re === CREATE_RE && passwordInputEl()) { if (done) done(false); return; }   // final page: leave its button alone
     const el = findClickable(re);
     if (el) { (el.closest('a, button, [role="button"]') || el).click(); if (done) done(true); return; }
     if (tries > 40) { if (done) done(false); return; }   // ~12s
