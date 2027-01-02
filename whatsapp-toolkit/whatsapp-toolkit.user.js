@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2027-01-02 21:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2027-01-02 22:00');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, isAddr: () => true, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -80,6 +80,7 @@
         const x = parse(a, {}), y = parse(b, {});
         for (const [c, n] of Object.entries(y)) {
           const o = x[c];
+          if (o && (n.since || 0) === (o.since || 0) && (n.conf || o.conf)) { if (n.conf && (!o.conf || (n.at || 0) > (o.at || 0))) x[c] = n; continue; }
           if (!o || (n.since || 0) > (o.since || 0) || ((n.since || 0) === (o.since || 0) && (sc(n.addr) > sc(o.addr) || (sc(n.addr) === sc(o.addr) && (n.at || 0) < (o.at || 0))))) x[c] = n;
         }
         return JSON.stringify(x);
@@ -936,14 +937,20 @@
   const ST_WORD = /\b(?:street|st|road|rd|avenue|ave|drive|dr|crescent|cres|lane|ln|walk|close|way|link|park|place|pl|terrace|view|central|north|south|east|west|jalan|lorong|bukit|upper|hill|rise|grove|gardens?|heights?)\b/i;
   const POSTAL = /\b(?:singapore|s)\s?\(?\d{6}\)?|(?<![\d-])\d{6}(?![\d-])/i;
   const UNIT = /#\s?\d{1,3}\s?-\s?\d{1,5}[a-z]?/i;
-  function cleanAddress(a) {
+  // words that end a greeting / label and can't be part of the street or condo name in front of a block number
+  const LEAD_IN = /^.*(?:[:：!?]|\s[–—-]\s|\b(?:hi|hello|hey|delivery|deliver|details|for|address|courier|is|are|to|at|my|here|thanks?|you|your|please|pls|send|ship|x\s?\d+|\d+\s?x|pcs|bal(?:ance)?|name|contact|hp)\b)[,\s]*/i;
+  function cleanAddress(a, labelled) {
     a = String(a || '').replace(/\s*\n\s*/g, ', ').replace(/\s{2,}/g, ' ');
     const st = a.search(/\b(?:blk|block)\s*\d+|\b\d{1,4}[a-z]?\s+(?:[a-z'.]+\s+){0,4}(?:street|st|road|rd|avenue|ave|drive|dr|crescent|cres|lane|ln|walk|close|way|link|jalan|lorong)\b/i);
     // start at the block, or at the first number that begins a street address without chat words in it
     const blk = a.search(/\b(?:blk|block)\s*\d/i); let from = blk;
     if (from < 0) for (const m of a.matchAll(/(?<![#\d-])\b\d{1,4}[a-z]?\b/gi)) { const h = a.slice(m.index).match(HOUSE); if (h && h.index === 0 && !CHATTY.test(h[0])) { from = m.index; break; } }
     if (from < 0) from = st;
-    if (from > 0) a = a.slice(from);
+    // keep what stands in front of the block when it is the street or condo ("Bedok Reservoir View, The Clearwater, blk 2, …")
+    if (from > 0) {
+      const lead = a.slice(0, from).replace(LEAD_IN, '');
+      a = (labelled || (ST_WORD.test(lead) && !CHATTY.test(lead)) ? (labelled ? a.slice(0, from) : lead) : '') + a.slice(from);
+    }
     const pc = a.match(POSTAL);
     if (pc) a = a.slice(0, pc.index + pc[0].length);
     else a = a.replace(/\s+(?:by|via|thru|through)\s+(?:courier|delivery|post|mail)\b.*$/i, '').replace(/[,.;!]?\s*(?:thanks?|thank you|tq|ty)\b.*$/i, '');
@@ -964,7 +971,7 @@
   }
   hooks.isAddr = isAddress;
   const addrScore = (a) => !isAddress(a) ? 0 : (a ? 1 : 0) + (POSTAL.test(a) ? 2 : 0) + (UNIT.test(a) ? 1 : 0) + (/\b(?:blk|block)\b|\d/i.test(a) && ST_WORD.test(a) ? 1 : 0);
-  function findAddress(t) {
+  function findAddress(t, info = {}) {
     const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
     const isLabel = (l) => /^(?:name|contact|phone|tel|mobile|hp|bal|balance|items?|qty|quantity|remarks?|payment|total|we['’]ve|thanks?)\b/i.test(l);
     const addrish = (l) => ADDRESS.test(l) || POSTAL.test(l) || UNIT.test(l) || (ST_WORD.test(l) && /\d/.test(l));
@@ -975,18 +982,19 @@
       for (const j of at) if (!/\b(?:meet|meet-?up|collect(?:ion)?|self-collect(?:ion)?|pick\s?-?up)\b/i.test(lines[j])) { const a = take(start(j)); if (isAddress(a)) return a; }
       return '';
     }
-    const a = take(from); return isAddress(a) || (HOUSE.test(a) && !OWN_POSTAL.test(a) && !CHATTY.test(a)) ? a : '';
+    const a = take(from, true); if (isAddress(a) || (HOUSE.test(a) && !OWN_POSTAL.test(a) && !CHATTY.test(a))) { info.labelled = true; return a; }
+    return '';
     function start(i) {
       return i > 0 && ST_WORD.test(lines[i - 1]) && !ADDRESS.test(lines[i - 1]) && !isLabel(lines[i - 1]) ? i - 1 : i;
     }
-    function take(from) {
+    function take(from, labelled) {
       const got = [];
       for (let j = from; j < lines.length && got.length < 4; j++) {
         if (got.length && (isLabel(lines[j]) || !addrish(lines[j]))) break;
         got.push(lines[j]);
         if (POSTAL.test(lines[j])) break;                  // the postal code ends an address
       }
-      return cleanAddress(got.join('\n'));
+      return cleanAddress(got.join('\n'), labelled);
     }
   }
   const OWN_ADDR = /615\s+Woodlands\s+Ave(?:nue)?\s+4[^\n]*|(?:singapore\s+|S\s?)?\(?(?<!\d)730615(?!\d)\)?/gi;     // your collection point is not a delivery address
@@ -1037,11 +1045,13 @@
       // the buyer's delivery address: saved once per order. Kept until a new order from this buyer,
       // unless the saved one is incomplete (no postal code / unit) and a fuller one turns up.
       {
-        const ad = findAddress(noOwnAddr), good = (c) => !!c && (c.ok || isAddress(c.addr));
+        // an "Address:" line in a message with the delivery details is the confirmed address: it replaces anything picked up
+        // from an ordinary message, and a later confirmation (the buyer corrected it) replaces an earlier one
+        const info = {}, ad = findAddress(noOwnAddr, info), conf = !!info.labelled && (DELIVERY.test(allText) || /delivery\s+(?:address|details)/i.test(allText)), good = (c) => !!c && (c.ok || isAddress(c.addr));
         if (ad) {
           const all = addrs(), cur = all[key], since = (notes()[key] || {}).since || 0;
           const newOrder = cur && since && (cur.since || 0) < since && at0 >= since;
-          if (!good(cur) || newOrder || (addrScore(ad) > addrScore(cur.addr) && addrScore(cur.addr) < 5)) { all[key] = { addr: ad, at: at0, since, ...(isAddress(ad) ? {} : { ok: 1 }) }; lsSet(P + '-addr', all); found++; }
+          if (!good(cur) || newOrder || (conf ? !cur.conf || (at0 >= cur.at && ad !== cur.addr) : !cur.conf && addrScore(ad) > addrScore(cur.addr) && addrScore(cur.addr) < 5)) { all[key] = { addr: ad, at: at0, since, ...(isAddress(ad) ? {} : { ok: 1 }), ...(conf ? { conf: 1 } : {}) }; lsSet(P + '-addr', all); found++; }
         }
       }
       if (!READY.test(allText) && (DELIVERY.test(allText) || (ADDRESS.test(noOwnAddr) && findAddress(noOwnAddr)))) {   // (the Collection message itself mentions packing and your address)
@@ -1222,9 +1232,9 @@
       if (cloud) for (const [k, c] of Object.entries(list)) if (seenBefore[k] && seenBefore[k].s === code(c.sig)) sigs[k] = c.sig;
       let unsaved = 0;
       const redo = new Set();
-      if (!lsGet(P + '-addrFix2', false)) {
-        for (const [k, a] of Object.entries(addrs())) if (list[k] && !a.ok && !isAddress(a.addr)) { redo.add(k); delete sigs[k]; if (cloud) seenBefore[k] = { s: '', at: Date.now() }; }
-        lsSet(P + '-scanSig', sigs); if (cloud) lsSet(P + '-readSig', seenBefore); lsSet(P + '-addrFix2', true);
+      if (!lsGet(P + '-addrFix3', false)) {
+        for (const [k, a] of Object.entries(addrs())) if (list[k] && !a.conf) { redo.add(k); delete sigs[k]; if (cloud) seenBefore[k] = { s: '', at: Date.now() }; }
+        lsSet(P + '-scanSig', sigs); if (cloud) lsSet(P + '-readSig', seenBefore); lsSet(P + '-addrFix3', true);
       }
       const remember = (c) => { if (!cloud) return; seenBefore[c.k] = { s: code(c.sig), at: Date.now() }; if (++unsaved >= 8) { lsSet(P + '-readSig', seenBefore); unsaved = 0; } };
       const entries = Object.entries(list).filter(([k, c]) => !auto || c.unread || sigs[k] !== c.sig).map(([k, c]) => ({ ...c, k })), skipped = [];
