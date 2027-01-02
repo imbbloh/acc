@@ -61,7 +61,7 @@
   .seg{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:12px 0 0;padding:2px;border-radius:9px;background:var(--fill)} .seg button{height:34px;border-radius:7px;text-align:center;font-size:14px;font-weight:500} .seg .on{background:#fff;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
   .sum{font-size:17px;font-weight:500;margin-top:5px} .sum em{font-style:normal;color:#8a4b00}
   /* one order */
-  .btns{display:flex;gap:10px;margin-top:14px} .btns>*{flex:1 1 auto;min-height:50px;padding:0 14px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;text-align:center;text-decoration:none;white-space:nowrap} .btns .p{background:var(--tint);color:#fff} .btns>*:active{opacity:.55}
+  .btns{display:flex;gap:10px;margin-top:14px} .btns>*{flex:1 1 auto;min-height:50px;padding:0 14px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;text-align:center;text-decoration:none;white-space:nowrap} .btns .p{background:var(--tint);color:#fff} .btns>*:active{opacity:.55} .btns .tx,.btns.ot{display:none} .has-tracx .btns .tx,.has-tracx .btns.ot{display:flex}
   .ordd{font-size:13px;color:var(--mut);margin:14px 16px 0}
   .one .tags{display:flex;gap:6px;margin:6px 20px 0}
   .cp .lb{flex:none;width:96px;color:var(--mut);font-size:15px} .cp .vl{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -178,9 +178,11 @@
   function detail(o) {
     const { a, pc, unit } = place(o), ph = String(o.p || o.c || '').replace(/\D/g, '').replace(/^65(?=\d{8}$)/, ''), h = waLink(o);
     const f = [['Name', o.n], ['Postal code', pc], ['Unit', unit], ['Phone', ph.length === 8 ? ph : ''], ['Address', a]].filter((r) => r[1]);
+    // shown only where the TracX Waybill script is installed
+    const tx = a && !o.d && o.s !== 'collect' ? '<button class="p tx" data-tracx="' + esc(JSON.stringify({ n: String(o.n || ''), pc, u: unit, ph: ph.length === 8 ? ph : '', a })) + '">Create waybill</button>' : '';
     return (o.w && !o.d ? '<div class="sec">Collection</div><div class="grp"><div class="inf w" style="padding:12px 16px;font-size:19px">' + svg(I.cal) + '<span>' + esc(o.w) + '</span></div></div>' : '') +
       '<div class="sec"><span>' + (a ? 'Waybill' : 'Details') + '</span><span>Tap to copy</span></div><div class="grp">' + f.map(([l, v]) => '<button class="cp" data-copy="' + esc(v) + '"><span class="row"><span class="lb">' + l + '</span><span class="vl">' + esc(v) + '</span>' + svg(I.copy) + '</span></button>').join('') + '</div>' +
-      (h ? '<div class="btns"><a class="p" href="' + h + '">WhatsApp</a></div>' : '') +
+      (tx || h ? '<div class="btns' + (h ? '' : ' ot') + '">' + tx + (h ? '<a class="p" href="' + h + '">WhatsApp</a>' : '') + '</div>' : '') +
       '<div class="sec">Items</div><div class="grp its" style="padding:10px 16px">' + its(o, true) + '</div>' +
       '<div class="ordd">' + esc([o.t ? 'Ordered ' + day(o.t) : '', o.d ? (o.s === 'shipped' ? 'Shipped ' : 'Completed ') + day(o.d) : ''].filter(Boolean).join(', ')) + '</div>';
   }

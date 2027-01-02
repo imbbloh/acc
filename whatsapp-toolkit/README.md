@@ -12,6 +12,10 @@ The loader downloads `whatsapp-toolkit.user.js` from this folder every time What
 
 Orders, replies, photos and settings are stored in each browser, not in this repo.
 
+## TracX waybills
+
+[`tracx-waybill.user.js`](https://imbbloh.github.io/acc/whatsapp-toolkit/tracx-waybill.user.js) (Tampermonkey) adds **Create waybill** to delivery orders on the orders page. It opens the TracX SmartPost form, fills in the sender (from TracX's Address Book), recipient, item and weight, and stops at payment. It never presses Pay. Item, declared value and weight are at the top of the script.
+
 ## Orders on your phone
 
 `orders.html` is a read-only orders page for the iPhone. It reads the orders summary the toolkit puts in your private sync Gist (sync must be on in at least one laptop's toolkit).
