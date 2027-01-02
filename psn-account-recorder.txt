@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PSN Accounts
 // @namespace    local.xuan.psn.recorder
-// @version      2.19.0
+// @version      2.20.0
 // @description  Silently records your own PSN account creation details (DOB, email, password, etc.) across the multi-step flow and exports them to Excel/CSV. Data stays local in your browser only.
 // @author       Xuan
 // @downloadURL  https://imbbloh.github.io/acc/psn-account-recorder.user.js
@@ -252,108 +252,10 @@
     dbg('password prefill');
   }
 
-  // ---- AUTO-ADVANCE: "Your Information" page -----------------------------
-  // Clicks Next ONLY on the info page (identified by the DOB selects), and only
-  // once every required field on the page is filled, after a short settle delay
-  // so it never advances mid-fill. The final "Create an Account" is NOT clicked.
-  let infoReadyAt = 0, infoNextDone = false;
-  function infoFieldsReady() {
-    if (!/\S/.test(selectedCountry())) return false;
-    const { m, d, y } = findDOBSelectEls();
-    if (!(m && d && y && selectText(m) && selectText(d) && selectText(y))) return false;
-    const labels = [/postal code|post ?code|zip/i, /\bcity\b|town/i, /state or province|state|province/i, /district/i, /language/i];
-    for (const re of labels) {
-      const el = inputByLabel(re);
-      if (!el) continue;   // field not present for this country
-      const filled = el.tagName === 'SELECT' ? !!selectText(el) : !!(el.value || '').trim();
-      if (!filled) return false;
-    }
-    return true;
-  }
-  function autoNextInfo() {
-    const nextBtn = findClickable(/^\s*next\s*$/i);
-    const onInfoPage = !!findDOBSelectEls().y;
-    if (!nextBtn || !onInfoPage) { infoReadyAt = 0; return; }
-    if (infoNextDone) return;
-    if (!infoFieldsReady()) { infoReadyAt = 0; return; }
-    if (!infoReadyAt) { infoReadyAt = Date.now(); return; }   // start settle timer
-    if (Date.now() - infoReadyAt < 1200) return;             // let autofill settle
-    infoNextDone = true;
-    (nextBtn.closest('a, button, [role="button"]') || nextBtn).click();
-    dbg('auto-clicked Next (info page)');
-  }
-
-  // ---- AUTO-ADVANCE: "Sign-In ID and Online ID" page --------------------
-  // Clicks Next once email + Online ID + both names are filled AND the
-  // "I understand and agree…" box is ticked. Identified by that agree box, so
-  // it never fires on other pages. Final "Create an Account" is NOT clicked.
-  let signinReadyAt = 0, signinNextDone = false;
-  const AGREE_RE = /i understand and agree/i;
-  function agreeChecked() {
-    for (const cb of document.querySelectorAll('input[type="checkbox"]')) {
-      const lab = cb.closest('label') || (cb.id ? document.querySelector('label[for="' + CSS.escape(cb.id) + '"]') : null);
-      const t = (lab && lab.textContent) || (cb.parentElement && cb.parentElement.textContent) || cb.getAttribute('aria-label') || '';
-      if (AGREE_RE.test(t)) return cb.checked;
-    }
-    for (const n of document.querySelectorAll('[role="checkbox"]')) {
-      const t = (n.getAttribute('aria-label') || '') + ' ' + (n.closest('label')?.textContent || '') + ' ' + (n.parentElement?.textContent || '');
-      if (AGREE_RE.test(t)) return n.getAttribute('aria-checked') === 'true';
-    }
-    return false;
-  }
-  function onSignInPage() {
-    return [...document.querySelectorAll('input[type="checkbox"],[role="checkbox"]')].some(n => {
-      const lab = n.closest ? n.closest('label') : null;
-      const t = (lab && lab.textContent) || (n.parentElement && n.parentElement.textContent) || (n.getAttribute && n.getAttribute('aria-label')) || '';
-      return AGREE_RE.test(t);
-    });
-  }
-  function signinFieldsReady() {
-    const emailEl = emailInputEl();
-    if (!emailEl || !(emailEl.value || '').trim()) return false;
-    const idEl = inputByLabel(/online id/i) || document.querySelector('input[name*="onlineid" i],input[id*="onlineid" i],input[name*="online_id" i],input[id*="online_id" i]');
-    if (idEl && !(idEl.value || '').trim()) return false;
-    const nameIns = [...document.querySelectorAll('input')].filter(function (i) {
-      const t = (i.getAttribute('type') || 'text').toLowerCase();
-      return (t === 'text' || t === '' || t === 'search') && visible(i) && i !== emailEl && i !== idEl;
-    });
-    for (const i of nameIns) if (!(i.value || '').trim()) return false;
-    return agreeChecked();
-  }
-  function autoNextSignIn() {
-    const nextBtn = findClickable(/^\s*next\s*$/i);
-    if (!nextBtn || !onSignInPage()) { signinReadyAt = 0; return; }
-    if (signinNextDone) return;
-    if (!signinFieldsReady()) { signinReadyAt = 0; return; }
-    if (!signinReadyAt) { signinReadyAt = Date.now(); return; }   // settle timer
-    if (Date.now() - signinReadyAt < 1200) return;
-    signinNextDone = true;
-    (nextBtn.closest('a, button, [role="button"]') || nextBtn).click();
-    dbg('auto-clicked Next (sign-in page)');
-  }
-
-  // ---- AUTO-ADVANCE: "Personalized Content" page ------------------------
-  // Leaves the toggles at their defaults and clicks Confirm. Identified by the
-  // personalization text so it never fires elsewhere.
-  let personalizedReadyAt = 0, personalizedDone = false;
-  function onPersonalizedPage() {
-    return [...document.querySelectorAll('h1,h2,h3,div,span,p')]
-      .some(n => /personalized (purchase recommendations|advertising|content)/i.test(n.textContent || '') && (n.textContent || '').length < 80);
-  }
-  function autoConfirmPersonalized() {
-    if (personalizedDone) return;
-    const btn = findClickable(/^\s*confirm\s*$/i);
-    if (!btn || !onPersonalizedPage()) { personalizedReadyAt = 0; return; }
-    if (!personalizedReadyAt) { personalizedReadyAt = Date.now(); return; }
-    if (Date.now() - personalizedReadyAt < 1000) return;
-    personalizedDone = true;
-    (btn.closest('a, button, [role="button"]') || btn).click();
-    dbg('auto-clicked Confirm (personalized content)');
-  }
-
-  // ---- FINAL PAGE ("Create an Account"): deliberately manual -------------
-  // You open "Sign In with Password" and click "Create an Account" yourself.
-  // autofillPassword still fills the password once you open that section.
+  // ---- MOVING BETWEEN PAGES: deliberately manual -------------------------
+  // The script only fills fields in. You click Next, Confirm, "Sign In with
+  // Password" and "Create an Account" yourself. The password is filled in once
+  // you open the password section.
 
   function scanFields() {
     const data = {};
@@ -924,9 +826,6 @@
       autofillEmail();
       autofillSignIn();
       autofillPassword();
-      autoNextInfo();
-      autoNextSignIn();
-      autoConfirmPersonalized();
       updateDraft();
       // Commit happens on the Sony account-created page (see WIRING), not here.
     } catch (e) { dbg('tick error', e); }
