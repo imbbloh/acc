@@ -12,7 +12,7 @@
 
 (function () {
   'use strict';
-  console.log('[imbbloh toolkit] loaded build ' + '2027-01-02 22:00');
+  console.log('[imbbloh toolkit] loaded build ' + '2027-01-02 22:30');
   const hooks = { changed: () => {}, scanAll: () => {}, orderSettings: () => {}, chatTitle: () => '', isExcluded: () => false, setExcluded: () => {}, synced: () => {}, toast: () => {}, chatOrderInfo: () => null, isAddr: () => true, listsOn: () => false, setListsOn: () => {}, listNow: async () => {}, listPending: () => [], listSkip: () => {} };
 
 
@@ -970,6 +970,14 @@
     return (house && (okPc || unit)) || (okPc && unit) || (house && /^\s*(?:blk|block)\b/i.test(a));
   }
   hooks.isAddr = isAddress;
+  // "bedok reservoir view, the clearwater, blk 2" / "620 BEDOK RESERVOIR RD" → "Bedok Reservoir View, The Clearwater, Blk 2" / "620 Bedok Reservoir Rd".
+  // Only for showing: the saved text stays as it was written. Names already in mixed case (McNair) are left alone.
+  const KEEP_CAPS = /^(?:HDB|MRT|LRT|NUS|NTU|SMU|CBD|II|III|IV|VI)$/;
+  const properAddr = (a) => String(a || '').replace(/[\p{L}\d'’]+/gu, (w, i) => {
+    if (/\d/.test(w)) return /^(?:\d+(?:st|nd|rd|th))$/i.test(w) ? w.toLowerCase() : w.toUpperCase();      // 316a → 316A, s479232 → S479232
+    if (KEEP_CAPS.test(w) || (w !== w.toLowerCase() && w !== w.toUpperCase())) return w;
+    const l = w.toLowerCase(); return i && /^(?:of|and)$/.test(l) ? l : l.charAt(0).toUpperCase() + l.slice(1);
+  });
   const addrScore = (a) => !isAddress(a) ? 0 : (a ? 1 : 0) + (POSTAL.test(a) ? 2 : 0) + (UNIT.test(a) ? 1 : 0) + (/\b(?:blk|block)\b|\d/i.test(a) && ST_WORD.test(a) ? 1 : 0);
   function findAddress(t, info = {}) {
     const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -1305,7 +1313,7 @@
         // a booked collection slot counts on its own. The later choice wins.
         const rAt = rdy[k] && !rdy[k].void && rdy[k].at >= start ? rdy[k].at : 0;
         const dAt = rAt && dlv[k] && dlv[k].at >= rAt ? dlv[k].at : 0, cAt = clt[k] && clt[k].at >= start ? clt[k].at : 0;
-        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '', addr: [ads[k] && (ads[k].ok || isAddress(ads[k].addr)) ? ads[k].addr : '', cleanAddress(dlv[k] && dlv[k].addr)].find((a, i) => a && (!i || isAddress(a))) || '' };
+        const r = { ...o, delivery: dAt > cAt, collect: cAt && cAt >= dAt ? (clt[k].when || 'booked') : '', ready: !!rdy[k] && !rdy[k].void && rdy[k].at >= start, done: (!!doneAt && doneAt >= start) || byShip, doneAt: byShip ? Math.max(sh.at, doneAt || 0) : doneAt, via: byShip ? (sh.via || 'shipped') : '', addr: properAddr([ads[k] && (ads[k].ok || isAddress(ads[k].addr)) ? ads[k].addr : '', cleanAddress(dlv[k] && dlv[k].addr)].find((a, i) => a && (!i || isAddress(a))) || '') };
         // a status you set by hand holds until something newer happens (a new order, or a newer message / archive)
         const ov = sts[k], autoAt = Math.max(start, rAt, dAt, cAt, byShip ? sh.at : 0, doneAt && doneAt >= start ? doneAt : 0);
         if (ov && ov.s && ov.s !== 'auto' && ov.at >= autoAt) {
