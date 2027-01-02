@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TracX Waybill - imbbloh
 // @namespace    imbbloh
-// @version      1.0
+// @version      1.1
 // @description  "Create waybill" on the orders page fills in the TracX SmartPost delivery form and stops at payment.
 // @match        https://imbbloh.github.io/acc/whatsapp-toolkit/orders.html*
 // @match        https://smartpost.tracxlogis.com/*
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   // Same for every parcel. Change them here, or press Edit on TracX's last page for one parcel.
-  const ITEM = 'Toy', VALUE = '150', WEIGHT = '2';
+  const ITEM = 'Toy', VALUE = '150', WEIGHT = '2', MEMO = 'Please print label, thank you.'; // memo: 45 characters at most
   const FORM = 'https://smartpost.tracxlogis.com/delivery/apply';
   const KEEP = 30 * 60e3; // an order waits this long for you to sign in to TracX
 
@@ -44,7 +44,7 @@
   const pick = async (re) => { const b = btn(re); if (b && b.getAttribute('aria-pressed') !== 'true') { b.click(); await wait(400); } return !!b; };
   const type = async (el, v) => {
     el.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+    Object.getOwnPropertyDescriptor((el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement).prototype, 'value').set.call(el, v);
     el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     await wait(250);
   };
@@ -145,6 +145,11 @@
     },
   };
 
+  const memoBox = () => { // the box in the "Pickup memo (optional)" section
+    const h = $$('main h2, main h3').find((x) => /^Pickup memo/i.test(txt(x))), s = h && h.closest('section');
+    return s ? $('textarea, input:not([type=checkbox]):not([type=radio])', s) : null;
+  };
+
   async function run() {
     ui = panel();
     try {
@@ -158,10 +163,12 @@
         last = n; ui.busy('Filling in page ' + n + ' of 5…'); await STEPS[n]();
       }
       await until(() => btn(/^Pay /), 10000);
+      const memo = await until(memoBox, 5000);
+      if (memo) { await type(memo, MEMO); memo.blur(); await wait(300); window.scrollTo(0, 0); }
       const t = txt($('main')), low = t.toLowerCase(), miss = [];
       const nm = job.n.replace(/[^\x20-\x7E\u00C0-\u024F]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
       if (nm && !low.includes(nm)) miss.push('name'); if (job.u && !t.includes(job.u)) miss.push('unit number');
-      if (!low.includes(ITEM.toLowerCase())) miss.push('item'); if (!t.includes(WEIGHT + 'kg')) miss.push('weight');
+      if (!low.includes(ITEM.toLowerCase())) miss.push('item'); if (!t.includes(WEIGHT + 'kg')) miss.push('weight'); if ((memoBox() || {}).value !== MEMO) miss.push('pickup memo');
       ui.end(miss.length ? 'Check the ' + miss.join(', ') + ' below: different from the order.' : 'Filled in. Check the details, then choose how to pay. Nothing is booked until you pay.', miss.length ? 'warn' : 'ok');
     } catch (e) {
       ui.end(e instanceof Stop ? 'Stopped. Carry on by hand, or start again from the orders page.' : 'Stopped: ' + e.message + '. Carry on by hand.', 'warn');
