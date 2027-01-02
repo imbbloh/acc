@@ -109,7 +109,7 @@
       if (/[a-z]/i.test(name)) await type($('#s3-name'), name); else { await type($('#s3-name'), ''); await fix('TracX needs the name in English. Type it in, then press Continue.'); }
       // always search again, so an earlier buyer's address can't stay behind
       const ch = btn(/^Change$/, sec()); if (ch) { ch.click(); await wait(600); }
-      let hit = null;
+      let hit = null, asked = false;
       if (job.pc) {
         const s = await until(() => $('input[type=search]', sec()), 5000);
         if (s) {
@@ -119,15 +119,15 @@
           const nums = job.a.replace(/#\s?\w+\s?-\s?\w+/g, ' ').replace(/S?\(?\d{6}\)?/gi, ' ').toUpperCase().match(/\b\d+[A-Z]?\b/g) || [];
           const house = (b) => (txt(b).slice(job.pc.length).trim().match(/^\d+[A-Z]?\b/i) || [''])[0].toUpperCase();
           const found = list(); hit = found.find((b) => nums.includes(house(b)));
-          if (!hit && found.length) await fix('Postal code ' + job.pc + ' is “' + txt(found[0]).slice(job.pc.length).trim() + '” on TracX, but the order says:\n' + job.a + '\n\nPick the right address, then press Continue.');
+          if (!hit && found.length) { asked = true; await fix('Postal code ' + job.pc + ' is “' + txt(found[0]).slice(job.pc.length).trim() + '” on TracX, but the order says:\n' + job.a + '\n\nPick the right address, then press Continue.'); }
           else if (hit) { hit.click(); await until(() => btn(/^Change$/, sec()), 5000); }
         }
       }
-      while (!btn(/^Change$/, sec())) await fix('Search for and pick the address, then press Continue:\n' + job.a);
+      if (!hit && !asked && !btn(/^Change$/, sec())) await fix('Search for and pick the address, then press Continue:\n' + job.a);
       await type($('#s3-back-address'), job.u || '');
       if (job.ph) await type($('#s3-phone'), job.ph); else { await type($('#s3-phone'), ''); await fix('This order has no phone number. Type it in, then press Continue.'); }
       const em = $('#s3-email'); if (em && em.value) await type(em, '');
-      if (!job.u) await fix('No unit number in this order:\n' + job.a + '\n\nAdd one if it needs it, then press Continue.');
+      if (!job.u) await fix('No unit number in this order:\n' + job.a + '\n\nTracX needs this box filled in. Type the unit number, or “House” for a landed home, then press Continue.');
       await next(3);
     },
     async 4() {
